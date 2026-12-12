@@ -1,0 +1,250 @@
+import { supabase } from "./config.js";
+import { initSession, logAudit } from "./auth-guard.js";
+import { formatMoney, todayISO } from "./formatters.js";
+
+const sessionCtx = await initSession({ allowedRoles: ["owner", "accounting"], pageTitle: "المشاريع" });
+let allProjects = [], allWOs = [], allPayments = [], allInvMovs = [];
+
+if (sessionCtx) {
+  bindEvents();
+  await refreshAll();
+}
+
+function showMsg(text, isErr = false) {
+  const el = document.getElementById("projMsg");
+  el.textContent = text;
+  el.className = `alert-box ${isErr ? "alert-error" : "alert-ok"}`;
+  el.style.display = "block";
+}
+
+function bindEvents() {
+  document.getElementById("createProjectForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+      code: document.getElementById("projCode").value.trim(),
+      title: document.getElementById("projTitle").value.trim(),
+      client_name: document.getElementById("projClient").value.trim(),
+      client_phone: document.getElementById("projPhone").value.trim(),
+      notes: document.getElementById("projNotes").value.trim(),
+      created_by: sessionCtx.profile.id,
+    };
+    const { data, error } = await supabase.from("projects").insert(payload).select().single();
+    if (error) return showMsg("خطأ في إضافة المشروع: " + error.message, true);
+    await logAudit(sessionCtx.profile, "إضافة مشروع", "projects", data.id, payload);
+    e.target.reset();
+    showMsg("تم إضافة المشروع بنجاح.");
+    await refreshAll();
+  });
+
+  document.getElementById("projSearch").addEventListener("input", renderProjectsTable);
+}
+
+async function refreshAll() {
+  const [{ data: p }, { data: w }, { data: pay }, { data: mov }] = await Promise.all([
+    supabase.from("projects").select("*").order("created_at", { ascending: false }),
+    supabase.from("work_orders").select("*"),
+    supabase.from("project_payments").select("*").order("due_date", { ascending: true }),
+    supabase.from("inventory_movements").select("*").eq("movement_type", "out"),
+  ]);
+  allProjects = p || [];
+  allWOs = w || [];
+  allPayments = pay || [];
+  allInvMovs = mov || [];
+  renderProjectsTable();
+}
+
+function computeProjectMetrics(proj) {
+  const wos = allWOs.filter((w) => w.project_id === proj.id);
+  const woIds = new Set(wos.map((w) => w.id));
+  const totalWO = wos.reduce((s, w) => s + Number(w.total_price || 0), 0);
+
+  const pays = allPayments.filter((x) => x.project_id === proj.id);
+  const collected = pays
+    .filter((x) => x.payment_type === "paid" || Boolean(x.paid_at))
+    .reduce((s, x) => s + Number(x.amount || 0), 0);
+
+  const remaining = Math.max(0, totalWO - collected);
+  const matCost = allInvMovs
+    .filter((m) => m.project_id === proj.id || woIds.has(m.work_order_id))
+    .reduce((s, m) => s + Number(m.total_cost || 0), 0);
+
+  return { woCount: wos.length, totalWO, collected, remaining, matCost, wos, pays };
+}
+
+function renderProjectsTable() {
+  const q = document.getElementById("projSearch").value.trim().toLowerCase();
+  const tbody = document.getElementById("projectsBody");
+
+  const filtered = allProjects.filter((p) =>
+    !q || p.code.toLowerCase().includes(q) || p.title.toLowerCase().includes(q) || p.client_name.toLowerCase().includes(q)
+  );
+
+  tbody.innerHTML = filtered.map((p) => {
+    const m = computeProjectMetrics(p);
+    const lockBadge = p.is_locked ? `<span class="badge badge-danger">مقفل</span>` : `<span class="badge badge-success">نشط</span>`;
+    return `
+      <tr>
+        <td class="ltr-code" style="font-weight:700;">${p.code}</td>
+        <td>
+          <div style="font-weight:700;">${p.title}</div>
+          <div style="font-size:0.82rem;color:var(--muted);">${p.client_name}</div>
+        </td>
+        <td>${m.woCount}</td>
+        <td>${formatMoney(m.totalWO)}</td>
+        <td style="color:var(--success);font-weight:700;">${formatMoney(m.collected)}</td>
+        <td style="color:var(--primary);font-weight:700;">${formatMoney(m.remaining)}</td>
+        <td>${formatMoney(m.matCost)}</td>
+        <td>${lockBadge}</td>
+        <td style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-ghost btn-sm" onclick="window.__openProject('${p.id}')">التفاصيل والدفعات</button>
+          ${sessionCtx.profile.role === "owner" ? `<button class="btn btn-warning btn-sm" onclick="window.__toggleLock('${p.id}', ${!p.is_locked})">${p.is_locked ? "فك القفل" : "قفل المشروع"}</button>` : ""}
+        </td>
+      </tr>
+    `;
+  }).join("") || `<tr><td colspan="9" style="color:var(--muted);">لا توجد مشاريع مطابقة.</td></tr>`;
+}
+
+window.__toggleLock = async (projectId, nextLock) => {
+  const { error } = await supabase.from("projects").update({ is_locked: nextLock, status: nextLock ? "archived" : "active" }).eq("id", projectId);
+  if (error) return showMsg(error.message, true);
+  await logAudit(sessionCtx.profile, nextLock ? "قفل وأرشفة مشروع" : "فك قفل مشروع", "projects", projectId);
+  await refreshAll();
+};
+
+window.__openProject = (projectId) => {
+  const proj = allProjects.find((x) => x.id === projectId);
+  if (!proj) return;
+  const m = computeProjectMetrics(proj);
+  const panel = document.getElementById("projectDetailsPanel");
+  panel.style.display = "block";
+
+  panel.innerHTML = `
+    <div class="panel-header">
+      <h3 class="panel-title">تفاصيل المشروع: <span class="ltr-code">${proj.code}</span> — ${proj.title}</h3>
+      <button class="btn btn-ghost btn-sm" onclick="document.getElementById('projectDetailsPanel').style.display='none'">إغلاق</button>
+    </div>
+
+    <div class="grid-cards" style="margin-bottom:16px;">
+      <div class="stat-card"><div class="stat-label">إجمالي أوامر الشغل</div><div class="stat-value">${formatMoney(m.totalWO)}</div></div>
+      <div class="stat-card"><div class="stat-label">المحصّل فعليًا</div><div class="stat-value" style="color:var(--success);">${formatMoney(m.collected)}</div></div>
+      <div class="stat-card"><div class="stat-label">المتبقي على العميل</div><div class="stat-value" style="color:var(--primary);">${formatMoney(m.remaining)}</div></div>
+      <div class="stat-card"><div class="stat-label">تكلفة الخامات</div><div class="stat-value" style="color:var(--warning);">${formatMoney(m.matCost)}</div></div>
+    </div>
+
+    <form id="addPaymentForm" class="form-grid" style="margin-bottom:18px;">
+      <div class="form-group">
+        <label>المبلغ</label>
+        <input id="payAmount" type="number" step="0.01" min="0.01" required />
+      </div>
+      <div class="form-group">
+        <label>النوع</label>
+        <select id="payType">
+          <option value="paid">تحصيل دفعة الآن (يضاف للخزنة)</option>
+          <option value="scheduled">قسط / دفعة مجدولة مستحقة</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>تاريخ الاستحقاق</label>
+        <input id="payDueDate" type="date" value="${todayISO()}" required />
+      </div>
+      <div class="form-group">
+        <label>ملاحظة</label>
+        <input id="payNotes" placeholder="مثال: دفعة تحت الحساب" />
+      </div>
+      <div style="display:flex;align-items:flex-end;">
+        <button type="submit" class="btn btn-success">تسجيل</button>
+      </div>
+    </form>
+
+    <h4 style="margin:0 0 10px;">سجل الدفعات ومواعيد الاستحقاق</h4>
+    <div class="table-wrap" style="margin-bottom:18px;">
+      <table>
+        <thead><tr><th>المبلغ</th><th>الحالة</th><th>تاريخ الاستحقاق</th><th>ملاحظات</th><th>إجراء</th></tr></thead>
+        <tbody>
+          ${m.pays.map((x) => {
+            const isPaid = x.payment_type === "paid" || Boolean(x.paid_at);
+            return `
+              <tr>
+                <td>${formatMoney(x.amount)}</td>
+                <td><span class="badge ${isPaid ? "badge-success" : "badge-warning"}">${isPaid ? "محصّل" : "مستحق"}</span></td>
+                <td class="ltr-code">${x.due_date || "-"}</td>
+                <td>${x.notes || "-"}</td>
+                <td>${!isPaid ? `<button class="btn btn-primary btn-sm" onclick="window.__collectPayment('${x.id}', '${proj.id}', ${x.amount})">تحصيل الآن</button>` : "-"}</td>
+              </tr>
+            `;
+          }).join("") || `<tr><td colspan="5" style="color:var(--muted);">لا توجد دفعات مسجلة.</td></tr>`}
+        </tbody>
+      </table>
+    </div>
+
+    <h4 style="margin:0 0 10px;">أوامر الشغل التابعة للمشروع</h4>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>رقم الأمر</th><th>البند</th><th>السعر</th><th>الحالة</th><th>طباعة</th></tr></thead>
+        <tbody>
+          ${m.wos.map((w) => `
+            <tr>
+              <td class="ltr-code">${w.wo_number}</td>
+              <td>${w.item_name}</td>
+              <td>${formatMoney(w.total_price)}</td>
+              <td><span class="badge badge-info">${w.status}</span></td>
+              <td><a class="btn btn-ghost btn-sm" href="work-order-print.html?id=${w.id}">طباعة A4</a></td>
+            </tr>
+          `).join("") || `<tr><td colspan="5" style="color:var(--muted);">لا توجد أوامر شغل على هذا المشروع.</td></tr>`}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  document.getElementById("addPaymentForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const amount = Number(document.getElementById("payAmount").value);
+    const paymentType = document.getElementById("payType").value;
+    const dueDate = document.getElementById("payDueDate").value;
+    const notes = document.getElementById("payNotes").value.trim() || `دفعة مشروع ${proj.code}`;
+
+    const isPaidNow = paymentType === "paid";
+    const { error } = await supabase.from("project_payments").insert({
+      project_id: proj.id,
+      amount,
+      payment_type: paymentType,
+      due_date: dueDate,
+      paid_at: isPaidNow ? new Date().toISOString() : null,
+      notes,
+      created_by: sessionCtx.profile.id,
+    });
+    if (error) return showMsg(error.message, true);
+
+    if (isPaidNow) {
+      await supabase.from("treasury_transactions").insert({
+        direction: "in",
+        category: "client_payment",
+        amount,
+        description: `تحصيل من العميل (${proj.client_name}) — ${notes}`,
+        project_id: proj.id,
+        created_by: sessionCtx.profile.id,
+      });
+    }
+
+    await logAudit(sessionCtx.profile, "تسجيل دفعة مشروع", "project_payments", proj.id, { amount, paymentType });
+    showMsg("تم تسجيل الدفعة وتحديث الخزنة.");
+    await refreshAll();
+    window.__openProject(proj.id);
+  });
+};
+
+window.__collectPayment = async (paymentId, projectId, amount) => {
+  const proj = allProjects.find((x) => x.id === projectId);
+  await supabase.from("project_payments").update({ payment_type: "paid", paid_at: new Date().toISOString() }).eq("id", paymentId);
+  await supabase.from("treasury_transactions").insert({
+    direction: "in",
+    category: "client_payment",
+    amount: Number(amount),
+    description: `تحصيل قسط مستحق لمشروع ${proj ? proj.code : ""}`,
+    project_id: projectId,
+    created_by: sessionCtx.profile.id,
+  });
+  await logAudit(sessionCtx.profile, "تحصيل دفعة مستحقة", "project_payments", paymentId, { amount });
+  await refreshAll();
+  window.__openProject(projectId);
+};
