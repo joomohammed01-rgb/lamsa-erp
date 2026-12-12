@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>كتالوج التسعير — نظام شركة لمسة</title>
+  <link rel="stylesheet" href="assets/css/main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="content-container">
+        <div class="panel">
+          <h2 class="panel-title" style="margin-bottom:14px;">إضافة بند تسعير جديد</h2>
+          <form id="pricingForm" class="form-grid">
+            <div class="form-group">
+              <label>اسم البند / المنتج</label>
+              <input id="prName" placeholder="مثال: حروف بارزة أكريليك أو كلادينج" required />
+            </div>
+            <div class="form-group">
+              <label>طريقة الحساب</label>
+              <select id="prType">
+                <option value="piece">بالقطعة</option>
+                <option value="meter">بالمتر</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>سعر الوحدة</label>
+              <input id="prPrice" type="number" step="0.01" min="0" required />
+            </div>
+            <div class="form-group">
+              <label>ملاحظات</label>
+              <input id="prNotes" />
+            </div>
+            <div style="display:flex;align-items:flex-end;">
+              <button type="submit" class="btn btn-primary">إضافة البند</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h2 class="panel-title" style="margin-bottom:14px;">بنود التسعير</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>البند</th><th>طريقة الحساب</th><th>السعر الافتراضي</th><th>ملاحظات</th><th>تحديث السعر</th></tr></thead>
+              <tbody id="pricingBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="assets/js/pricing.js"></script>
+</body>
+</html>

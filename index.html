@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تسجيل الدخول — نظام شركة لمسة</title>
+  <link rel="stylesheet" href="assets/css/main.css" />
+</head>
+<body class="login-page">
+  <div class="login-card">
+    <div class="brand-header">
+      <div class="brand-badge">لمسة</div>
+      <h2 style="margin:0 0 6px;">تسجيل الدخول للنظام الداخلي</h2>
+      <p style="margin:0;color:var(--muted);font-size:0.9rem;">أدخل رقم التليفون وكلمة المرور الخاصة بحسابك</p>
+    </div>
+
+    <div id="loginMsg" class="alert-box alert-error" style="display:none;"></div>
+
+    <form id="loginForm">
+      <div class="form-group" style="margin-bottom:14px;">
+        <label for="phoneInput">رقم التليفون</label>
+        <input id="phoneInput" type="tel" class="ltr-code" placeholder="01xxxxxxxxx" required autocomplete="tel" />
+      </div>
+      <div class="form-group" style="margin-bottom:18px;">
+        <label for="passwordInput">كلمة المرور</label>
+        <input id="passwordInput" type="password" placeholder="••••••••" required autocomplete="current-password" />
+      </div>
+      <button id="loginBtn" type="submit" class="btn btn-primary" style="width:100%;padding:11px;">دخول</button>
+    </form>
+  </div>
+
+  <script type="module">
+    import { supabase, phoneToAuthEmail } from "./assets/js/config.js";
+
+    // لو المستخدم مسجل دخول بالفعل وجّه حسب دوره
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) {
+      const { data: prof } = await supabase.from("profiles").select("role").eq("id", session.user.id).single();
+      if (prof) {
+        window.location.href = prof.role === "owner" ? "dashboard.html" : prof.role === "warehouse" ? "inventory.html" : "work-orders.html";
+      }
+    }
+
+    const form = document.getElementById("loginForm");
+    const msgEl = document.getElementById("loginMsg");
+    const btn = document.getElementById("loginBtn");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      msgEl.style.display = "none";
+      btn.disabled = true;
+      btn.textContent = "جاري الدخول...";
+
+      const phone = document.getElementById("phoneInput").value.trim();
+      const password = document.getElementById("passwordInput").value;
+      const email = phoneToAuthEmail(phone);
+
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) {
+        msgEl.textContent = "بيانات الدخول غير صحيحة، تأكد من رقم التليفون وكلمة المرور.";
+        msgEl.style.display = "block";
+        btn.disabled = false;
+        btn.textContent = "دخول";
+        return;
+      }
+
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role, is_active")
+        .eq("id", data.user.id)
+        .single();
+
+      if (!profile || !profile.is_active) {
+        await supabase.auth.signOut();
+        msgEl.textContent = "هذا الحساب موقوف حاليًا.";
+        msgEl.style.display = "block";
+        btn.disabled = false;
+        btn.textContent = "دخول";
+        return;
+      }
+
+      if (profile.role === "owner") window.location.href = "dashboard.html";
+      else if (profile.role === "warehouse") window.location.href = "inventory.html";
+      else window.location.href = "work-orders.html";
+    });
+  </script>
+</body>
+</html>

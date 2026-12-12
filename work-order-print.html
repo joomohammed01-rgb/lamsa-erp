@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>طباعة أمر شغل A4 — شركة لمسة</title>
+  <link rel="stylesheet" href="assets/css/main.css" />
+  <link rel="stylesheet" href="assets/css/print-a4.css" />
+</head>
+<body class="print-a4-page">
+  <div class="no-print" style="padding:12px 20px;background:#1e293b;display:flex;gap:10px;justify-content:center;">
+    <button onclick="window.print()" class="btn btn-primary">🖨 طباعة ورقة A4</button>
+    <a href="work-orders.html" class="btn btn-ghost">رجوع لأوامر الشغل</a>
+  </div>
+
+  <div id="printSheet" class="a4-sheet">
+    <p style="text-align:center;">جاري تجهيز ورقة التنفيذ...</p>
+  </div>
+
+  <script type="module" src="assets/js/print-a4.js"></script>
+</body>
+</html>

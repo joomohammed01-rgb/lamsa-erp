@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>المرتبات الأسبوعية — نظام شركة لمسة</title>
+  <link rel="stylesheet" href="assets/css/main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="content-container">
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">فتح أسبوع مرتبات جديد</h2>
+          </div>
+          <form id="newWeekForm" class="form-grid">
+            <div class="form-group"><label>اسم الأسبوع</label><input id="wkLabel" placeholder="مثال: الأسبوع الأول - ديسمبر" required /></div>
+            <div class="form-group"><label>من تاريخ</label><input id="wkStart" type="date" required /></div>
+            <div class="form-group"><label>إلى تاريخ</label><input id="wkEnd" type="date" required /></div>
+            <div style="display:flex;align-items:flex-end;"><button type="submit" class="btn btn-primary">فتح الأسبوع</button></div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <h2 class="panel-title">كشف مرتبات الأسبوع</h2>
+              <select id="weekSelect" style="max-width:260px;"></select>
+              <span id="weekStatusBadge" class="badge badge-info"></span>
+            </div>
+            <button id="closeWeekBtn" class="btn btn-success">تقفيل مرتبات الأسبوع وصرفها من الخزنة</button>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>الموظف / الفني</th>
+                  <th>الأجر الأسبوعي</th>
+                  <th>حوافز (+)</th>
+                  <th>سلف الأسبوع (-)</th>
+                  <th>سلفة مرحلة (-)</th>
+                  <th>خصومات (-)</th>
+                  <th>صافي المستحق</th>
+                  <th>سلفة مرحلة للقادم</th>
+                  <th>حفظ</th>
+                </tr>
+              </thead>
+              <tbody id="payrollBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="assets/js/payroll.js"></script>
+</body>
+</html>

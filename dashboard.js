@@ -1,0 +1,171 @@
+import { supabase } from "./config.js";
+import { initSession } from "./auth-guard.js";
+import { formatMoney, todayISO } from "./formatters.js";
+
+const ctx = await initSession({ allowedRoles: ["owner"], pageTitle: "الرئيسية — صاحب الشركة" });
+if (ctx) loadDashboard();
+
+async function loadDashboard() {
+  const root = document.getElementById("dashboardRoot");
+
+  const [
+    { data: projects = [] },
+    { data: workOrders = [] },
+    { data: treasury = [] },
+    { data: payments = [] },
+    { data: suppliers = [] },
+    { data: supInvoices = [] },
+    { data: supPayments = [] },
+    { data: payrollWeeks = [] },
+    { data: payrollEntries = [] },
+    { data: invItems = [] },
+    { data: stages = [] },
+  ] = await Promise.all([
+    supabase.from("projects").select("id, status"),
+    supabase.from("work_orders").select("id, project_id, total_price, status"),
+    supabase.from("treasury_transactions").select("direction, amount, description, tx_date"),
+    supabase.from("project_payments").select("project_id, amount, payment_type, due_date, paid_at"),
+    supabase.from("suppliers").select("id, name"),
+    supabase.from("supplier_invoices").select("supplier_id, doc_type, total_amount, paid_now, due_date, invoice_number"),
+    supabase.from("supplier_payments").select("supplier_id, amount, payment_kind"),
+    supabase.from("payroll_weeks").select("id, week_label, is_closed"),
+    supabase.from("payroll_entries").select("payroll_week_id, net_payout"),
+    supabase.from("inventory_items").select("id, name, stock_qty, min_stock_qty, unit"),
+    supabase.from("work_order_stages").select("stage_name, status, completed_at").eq("status", "completed").order("completed_at", { ascending: false }).limit(6),
+  ]);
+
+  // 1. المشاريع
+  const activeProjects = projects.filter((p) => p.status === "active").length;
+  const completedProjects = projects.filter((p) => p.status !== "active").length;
+
+  // 2. أوامر الشغل
+  const openWOs = workOrders.filter((w) => w.status !== "delivered").length;
+  const deliveredWOs = workOrders.filter((w) => w.status === "delivered").length;
+
+  // 3. الخزنة
+  const cashIn = treasury.filter((t) => t.direction === "in").reduce((s, t) => s + Number(t.amount || 0), 0);
+  const cashOut = treasury.filter((t) => t.direction === "out").reduce((s, t) => s + Number(t.amount || 0), 0);
+  const cashBalance = cashIn - cashOut;
+
+  // 4. آجل الشركة (لينا بره عند العملاء)
+  const totalWOValue = workOrders.reduce((s, w) => s + Number(w.total_price || 0), 0);
+  const collectedFromClients = payments
+    .filter((p) => p.payment_type === "paid" || Boolean(p.paid_at))
+    .reduce((s, p) => s + Number(p.amount || 0), 0);
+  const receivables = Math.max(0, totalWOValue - collectedFromClients);
+
+  // 5. الموردين (علينا كام / لينا كام) ومرتبات الأسبوع المفتوح
+  let payablesToSuppliers = 0;
+  let creditAtSuppliers = 0;
+
+  suppliers.forEach((sup) => {
+    const invs = supInvoices.filter((i) => i.supplier_id === sup.id);
+    const pays = supPayments.filter((p) => p.supplier_id === sup.id);
+
+    const invoicesTotal = invs
+      .filter((i) => i.doc_type !== "return")
+      .reduce((s, i) => s + Number(i.total_amount || 0), 0);
+    const returnsTotal = invs
+      .filter((i) => i.doc_type === "return")
+      .reduce((s, i) => s + Number(i.total_amount || 0), 0);
+    const paidAtInvoice = invs
+      .filter((i) => i.doc_type !== "return")
+      .reduce((s, i) => s + Number(i.paid_now || 0), 0);
+    const extraPaid = pays.reduce((s, p) => s + Number(p.amount || 0), 0);
+
+    const net = (invoicesTotal - returnsTotal) - (paidAtInvoice + extraPaid);
+    if (net > 0) payablesToSuppliers += net;
+    else if (net < 0) creditAtSuppliers += Math.abs(net);
+  });
+
+  const openWeekIds = new Set(payrollWeeks.filter((w) => !w.is_closed).map((w) => w.id));
+  const openPayrollDue = payrollEntries
+    .filter((e) => openWeekIds.has(e.payroll_week_id) && Number(e.net_payout || 0) > 0)
+    .reduce((s, e) => s + Number(e.net_payout || 0), 0);
+
+  const totalLiabilities = payablesToSuppliers + openPayrollDue;
+  const netWorth = (cashBalance + receivables + creditAtSuppliers) - totalLiabilities;
+
+  // تنبيهات المواعيد والنواقص
+  const today = todayISO();
+  const dueSoonInvoices = supInvoices.filter((i) => i.due_date && i.doc_type !== "return" && Number(i.total_amount) > Number(i.paid_now) && i.due_date <= today);
+  const dueSoonPayments = payments.filter((p) => p.payment_type === "scheduled" && !p.paid_at && p.due_date && p.due_date <= today);
+  const lowStockItems = invItems.filter((item) => Number(item.stock_qty) <= Number(item.min_stock_qty));
+  const openWeeksCount = payrollWeeks.filter((w) => !w.is_closed).length;
+
+  root.innerHTML = `
+    <div class="grid-cards">
+      <div class="stat-card" onclick="location.href='projects.html'">
+        <div class="stat-label">عدد المشاريع</div>
+        <div class="stat-value">${projects.length}</div>
+        <div class="stat-sub">شغال: ${activeProjects} | مكتمل/مؤرشف: ${completedProjects}</div>
+      </div>
+
+      <div class="stat-card" onclick="location.href='work-orders.html'">
+        <div class="stat-label">أوامر الشغل</div>
+        <div class="stat-value">${openWOs} مفتوح</div>
+        <div class="stat-sub">تم التسليم: ${deliveredWOs} من أصل ${workOrders.length}</div>
+      </div>
+
+      <div class="stat-card" onclick="location.href='treasury.html'">
+        <div class="stat-label">الفلوس اللي في الخزنة</div>
+        <div class="stat-value" style="color:var(--success);">${formatMoney(cashBalance)}</div>
+        <div class="stat-sub">داخل: ${formatMoney(cashIn)} | خارج: ${formatMoney(cashOut)}</div>
+      </div>
+
+      <div class="stat-card" onclick="location.href='projects.html'">
+        <div class="stat-label">آجل الشركة (لينا بره)</div>
+        <div class="stat-value" style="color:var(--primary);">${formatMoney(receivables)}</div>
+        <div class="stat-sub">إجمالي الأوامر: ${formatMoney(totalWOValue)} | محصّل: ${formatMoney(collectedFromClients)}</div>
+      </div>
+
+      <div class="stat-card" onclick="location.href='suppliers.html'">
+        <div class="stat-label">اللي على الشركة (علينا بره)</div>
+        <div class="stat-value" style="color:var(--danger);">${formatMoney(totalLiabilities)}</div>
+        <div class="stat-sub">موردين: ${formatMoney(payablesToSuppliers)} | مرتبات مفتوحة: ${formatMoney(openPayrollDue)}</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">الصافي اللحظي للشركة</div>
+        <div class="stat-value" style="color:${netWorth >= 0 ? "var(--success)" : "var(--danger)"};">${formatMoney(netWorth)}</div>
+        <div class="stat-sub">رصيد لنا عند الموردين: ${formatMoney(creditAtSuppliers)}</div>
+      </div>
+    </div>
+
+    <div class="form-grid" style="margin-bottom:20px;">
+      <div class="panel" style="margin:0;">
+        <h3 class="panel-title" style="margin-bottom:10px;">مواعيد التحصيل والسداد المستحقة/المتأخرة</h3>
+        <div style="font-size:0.9rem;color:var(--muted);margin-bottom:10px;">
+          فواتير موردين مستحقة: <strong style="color:var(--danger);">${dueSoonInvoices.length}</strong> |
+          دفعات عملاء مستحقة: <strong style="color:var(--warning);">${dueSoonPayments.length}</strong>
+        </div>
+        ${dueSoonInvoices.map((i) => `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:0.86rem;">فاتورة مورد <span class="ltr-code">${i.invoice_number || "-"}</span> — استحقاق: <span class="ltr-code">${i.due_date}</span> — متبقي: ${formatMoney(Number(i.total_amount) - Number(i.paid_now))}</div>`).join("") || `<div style="color:var(--muted);font-size:0.86rem;">لا توجد فواتير موردين متأخرة اليوم.</div>`}
+      </div>
+
+      <div class="panel" style="margin:0;">
+        <h3 class="panel-title" style="margin-bottom:10px;">حالة المرتبات ونواقص المخزن</h3>
+        <div style="margin-bottom:10px;">
+          <span class="badge ${openWeeksCount > 0 ? "badge-warning" : "badge-success"}">
+            ${openWeeksCount > 0 ? `يوجد ${openWeeksCount} أسبوع مرتبات مفتوح` : "جميع أسابيع المرتبات مقفولة"}
+          </span>
+        </div>
+        <div style="font-size:0.9rem;font-weight:700;margin-bottom:6px;">أصناف مخزن وصلت للحد الأدنى (${lowStockItems.length}):</div>
+        ${lowStockItems.map((it) => `<div style="padding:5px 0;border-bottom:1px solid var(--border);font-size:0.86rem;color:var(--warning);">${it.name}: متبقي ${it.stock_qty} ${it.unit} (الحد الأدنى ${it.min_stock_qty})</div>`).join("") || `<div style="color:var(--muted);font-size:0.86rem;">مخزون الخامات مطمئن.</div>`}
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3 class="panel-title">آخر مراحل التنفيذ المنجزة في الورشة</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>المرحلة</th><th>الحالة</th><th>وقت الإنهاء</th></tr>
+          </thead>
+          <tbody>
+            ${stages.map((s) => `<tr><td>${s.stage_name}</td><td><span class="badge badge-success">تم</span></td><td class="ltr-code">${s.completed_at ? new Date(s.completed_at).toLocaleString("ar-EG") : "-"}</td></tr>`).join("") || `<tr><td colspan="3" style="color:var(--muted);">لا توجد مراحل منجزة مسجلة بعد.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
