@@ -26,9 +26,8 @@ function setupRoleUI() {
   if (!canSeePrices) {
     document.querySelectorAll(".price-only-field").forEach((el) => (el.style.display = "none"));
   }
-  if (ctx.profile.role === "owner" || ctx.profile.role === "accounting") {
-    document.getElementById("woFormPanel").style.display = "block";
-  }
+  const formPanel = document.getElementById("woFormPanel");
+  if (formPanel) formPanel.style.display = "none";
 }
 
 function generateNextWoNumber() {
@@ -93,6 +92,12 @@ function openCreateWorkOrderForm() {
   panel.scrollIntoView({ behavior: "smooth" });
 }
 
+function hideWorkOrderForm() {
+  resetForm();
+  const panel = document.getElementById("woFormPanel");
+  if (panel) panel.style.display = "none";
+}
+
 function bindEvents() {
   ["woPricingType", "woQty", "woLength", "woWidth", "woUnitPrice"].forEach((id) => {
     document.getElementById(id)?.addEventListener("input", recalcPrice);
@@ -131,7 +136,8 @@ function bindEvents() {
   });
 
   document.getElementById("newWoBtn")?.addEventListener("click", openCreateWorkOrderForm);
-  document.getElementById("cancelWoEditBtn").addEventListener("click", resetForm);
+  document.getElementById("closeWoFormBtn")?.addEventListener("click", hideWorkOrderForm);
+  document.getElementById("cancelWoEditBtn")?.addEventListener("click", hideWorkOrderForm);
   document.getElementById("woSearch").addEventListener("input", renderWorkOrders);
   document.getElementById("woFilterStatus").addEventListener("change", renderWorkOrders);
   document.getElementById("woForm").addEventListener("submit", saveWorkOrder);
@@ -235,7 +241,7 @@ async function saveWorkOrder(e) {
     });
 
     showMsg("تم حفظ أمر الشغل بنجاح.");
-    resetForm();
+    hideWorkOrderForm();
     await loadAll();
   } catch (err) {
     showMsg(err.message || "حدث خطأ أثناء الحفظ", true);
