@@ -28,6 +28,28 @@ function switchView(view) {
   if (detailsEl) detailsEl.style.display = view === "details" ? "block" : "none";
 }
 
+async function generateNextProjectCodeFallback() {
+  let sourceList = Array.isArray(allProjects) ? allProjects : [];
+  if (!sourceList.length) {
+    const { data } = await supabase.from("projects").select("code");
+    sourceList = data || [];
+  }
+
+  let maxNum = 0;
+  for (const row of sourceList) {
+    const rawCode = String(row?.code || "").trim();
+    const match = rawCode.match(/^PR\s*(\d+)$/i);
+    if (match) {
+      const num = Number(match[1]);
+      if (Number.isFinite(num) && num > maxNum) {
+        maxNum = num;
+      }
+    }
+  }
+
+  return `PR ${maxNum + 1}`;
+}
+
 async function openCreateProjectView() {
   editingProjectId = null;
   const form = document.getElementById("createProjectForm");
@@ -43,12 +65,13 @@ async function openCreateProjectView() {
   switchView("form");
 
   const { data, error } = await supabase.rpc("next_project_code");
-  if (error || !data) {
-    if (codeInput) codeInput.value = "";
-    showMsg("تعذر توليد كود المشروع تلقائياً: " + (error?.message || ""), true);
+  if (!error && data) {
+    if (codeInput) codeInput.value = String(data).trim();
     return;
   }
-  if (codeInput) codeInput.value = data;
+
+  const fallbackCode = await generateNextProjectCodeFallback();
+  if (codeInput) codeInput.value = fallbackCode;
 }
 
 function openEditProjectView(projectId) {
