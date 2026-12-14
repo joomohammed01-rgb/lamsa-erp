@@ -285,10 +285,92 @@ window.__openProject = (projectId) => {
         <table>
           <thead><tr><th>المبلغ</th><th>الحالة</th><th>تاريخ الاستحقاق</th><th>ملاحظات</th><th>إجراء</th></tr></thead>
           <tbody>
-            ${m.pays.map((x) => {
-              const isPaid = x.payment_type === "paid" || Boolean(x.paid_at);
-              return `
-                <tr>
-                  <td>${formatMoney(x.amount)}</td>
-                  <td><span class="badge ${isPaid ? "badge-success" : "badge-warning"}">${isPaid ? "محصّل" : "مستحق"}</span></td>
-<td class="ltr-code">${x.due_date || "-"}</td>
+${m.pays.map((x) => {
+            const isPaid = x.payment_type === "paid" || Boolean(x.paid_at);
+            return `
+              <tr>
+                <td>${formatMoney(x.amount)}</td>
+                <td><span class="badge ${isPaid ? "badge-success" : "badge-warning"}">${isPaid ? "محصّل" : "مستحق"}</span></td>
+                <td class="ltr-code">${x.due_date || "-"}</td>
+                <td>${x.notes || "-"}</td>
+                <td>${!isPaid ? `<button class="btn btn-primary btn-sm" onclick="window.__collectPayment('${x.id}', '${proj.id}', ${x.amount})">تحصيل الآن</button>` : "-"}</td>
+              </tr>
+            `;
+          }).join("") || `<tr><td colspan="5" style="color:var(--muted);">لا توجد دفعات مسجلة.</td></tr>`}
+        </tbody>
+      </table>
+    </div>
+
+    <h4 style="margin:0 0 10px;">أوامر الشغل التابعة للمشروع</h4>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>رقم الأمر</th><th>البند</th><th>السعر</th><th>الحالة</th><th>طباعة</th></tr></thead>
+        <tbody>
+          ${m.wos.map((w) => `
+            <tr>
+              <td class="ltr-code">${w.wo_number}</td>
+              <td>${w.item_name}</td>
+              <td>${formatMoney(w.total_price)}</td>
+              <td><span class="badge badge-info">${w.status}</span></td>
+              <td><a class="btn btn-ghost btn-sm" href="work-order-print.html?id=${w.id}">طباعة A4</a></td>
+            </tr>
+          `).join("") || `<tr><td colspan="5" style="color:var(--muted);">لا توجد أوامر شغل على هذا المشروع.</td></tr>`}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  document.getElementById("backFromDetailsBtn")?.addEventListener("click", () => switchView("list"));
+
+  document.getElementById("addPaymentForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const amount = Number(document.getElementById("payAmount").value);
+    const paymentType = document.getElementById("payType").value;
+    const dueDate = document.getElementById("payDueDate").value;
+    const notes = document.getElementById("payNotes").value.trim() || `دفعة مشروع ${proj.code}`;
+
+    const isPaidNow = paymentType === "paid";
+    const { error } = await supabase.from("project_payments").insert({
+      project_id: proj.id,
+      amount,
+      payment_type: paymentType,
+      due_date: dueDate,
+      paid_at: isPaidNow ? new Date().toISOString() : null,
+      notes,
+      created_by: sessionCtx.profile.id,
+    });
+    if (error) return showMsg(error.message, true);
+
+    if (isPaidNow) {
+      await supabase.from("treasury_transactions").insert({
+        direction: "in",
+        category: "client_payment",
+        amount,
+        description: `تحصيل من العميل (${proj.client_name}) — ${notes}`,
+        project_id: proj.id,
+        created_by: sessionCtx.profile.id,
+      });
+    }
+
+    await logAudit(sessionCtx.profile, "تسجيل دفعة مشروع", "project_payments", proj.id, { amount, paymentType });
+    showMsg("تم تسجيل الدفعة وتحديث الخزنة.");
+    await refreshAll();
+    window.__openProject(proj.id);
+  });
+};
+
+window.__collectPayment = async (paymentId, projectId, amount) => {
+  const proj = allProjects.find((x) => x.id === projectId);
+  await supabase.from("project_payments").update({ payment_type: "paid", paid_at: new Date().toISOString() }).eq("id", paymentId);
+  await supabase.from("treasury_transactions").insert({
+    direction: "in",
+    category: "client_payment",
+    amount: Number(amount),
+    description: `تحصيل قسط مستحق لمشروع ${proj ? proj.code : ""}`,
+    project_id: projectId,
+    created_by: sessionCtx.profile.id,
+  });
+  await logAudit(sessionCtx.profile, "تحصيل دفعة مستحقة", "project_payments", paymentId, { amount });
+  await refreshAll();
+  window.__openProject(projectId);
+};
