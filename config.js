@@ -1,7 +1,7 @@
 // إعدادات Supabase وتحويل رقم التليفون للدخول
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-export const SUPABASE_URL = "export const SUPABASE_URL = "https://oifslwpnbjafaphifwck.supabase.co";
+export const SUPABASE_URL = "https://oifslwpnbjafaphifwck.supabase.co";
 export const SUPABASE_ANON_KEY = "sb_publishable_oTtlLQJc7YZpceOvVLdavA_1SQGBdHB";
 export const SCREENSHOT_BUCKET = "work-order-screenshots";
 export const INTERNAL_DOMAIN = "lamsa.internal";
