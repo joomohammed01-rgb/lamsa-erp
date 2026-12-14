@@ -1,352 +1,250 @@
-import { supabase } from './supabase.js';
-import { requireAuth, renderShell } from './auth-guard.js';
+import { supabase } from "./config.js";
+import { initSession, logAudit } from "./auth-guard.js";
+import { formatMoney, todayISO } from "./formatters.js";
 
-const msgEl = document.getElementById('projMsg');
-const listViewEl = document.getElementById('projectsListView');
-const formViewEl = document.getElementById('projectFormView');
-const formTitleEl = document.getElementById('projectFormTitle');
-const formEl = document.getElementById('createProjectForm');
+const sessionCtx = await initSession({ allowedRoles: ["owner", "accounting"], pageTitle: "المشاريع" });
+let allProjects = [], allWOs = [], allPayments = [], allInvMovs = [];
 
-const openCreateBtn = document.getElementById('openCreateProjectBtn');
-const backBtn = document.getElementById('backToProjectsBtn');
-const cancelBtn = document.getElementById('cancelProjectFormBtn');
-const saveBtn = document.getElementById('saveProjectBtn');
-
-const codeInput = document.getElementById('projCode');
-const titleInput = document.getElementById('projTitle');
-const clientInput = document.getElementById('projClient');
-const phoneInput = document.getElementById('projPhone');
-const statusInput = document.getElementById('projStatus');
-const notesInput = document.getElementById('projNotes');
-
-const searchInput = document.getElementById('projSearch');
-const tbodyEl = document.getElementById('projectsBody');
-const detailsPanelEl = document.getElementById('projectDetailsPanel');
-
-let currentUser = null;
-let editingProjectId = null;
-let allProjects = [];
-let woCountByProject = {};
-let woTotalByProject = {};
-let paidByProject = {};
-let matCostByProject = {};
-
-function showMessage(text, type = 'info') {
-  if (!msgEl) return;
-  msgEl.textContent = text;
-  msgEl.className = `alert-box alert-${type}`;
-  msgEl.style.display = 'block';
+if (sessionCtx) {
+  bindEvents();
+  await refreshAll();
 }
 
-function hideMessage() {
-  if (!msgEl) return;
-  msgEl.style.display = 'none';
-  msgEl.textContent = '';
+function showMsg(text, isErr = false) {
+  const el = document.getElementById("projMsg");
+  el.textContent = text;
+  el.className = `alert-box ${isErr ? "alert-error" : "alert-ok"}`;
+  el.style.display = "block";
 }
 
-function formatMoney(val) {
-  const num = Number(val || 0);
-  return num.toLocaleString('ar-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function bindEvents() {
+  document.getElementById("createProjectForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+      code: document.getElementById("projCode").value.trim(),
+      title: document.getElementById("projTitle").value.trim(),
+      client_name: document.getElementById("projClient").value.trim(),
+      client_phone: document.getElementById("projPhone").value.trim(),
+      notes: document.getElementById("projNotes").value.trim(),
+      created_by: sessionCtx.profile.id,
+    };
+    const { data, error } = await supabase.from("projects").insert(payload).select().single();
+    if (error) return showMsg("خطأ في إضافة المشروع: " + error.message, true);
+    await logAudit(sessionCtx.profile, "إضافة مشروع", "projects", data.id, payload);
+    e.target.reset();
+    showMsg("تم إضافة المشروع بنجاح.");
+    await refreshAll();
+  });
+
+  document.getElementById("projSearch").addEventListener("input", renderProjectsTable);
 }
 
-function escapeHtml(str = '') {
-  return String(str)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
-
-function renderStatusBadge(status) {
-  const map = {
-    active: 'نشط',
-    completed: 'مكتمل',
-    archived: 'مؤرشف'
-  };
-  return `<span class="badge badge-${escapeHtml(status || 'active')}">${map[status] || escapeHtml(status || 'نشط')}</span>`;
-}
-
-async function openCreateView() {
-  hideMessage();
-  editingProjectId = null;
-  formTitleEl.textContent = 'إنشاء مشروع جديد';
-  saveBtn.textContent = 'حفظ المشروع';
-  formEl.reset();
-  statusInput.value = 'active';
-  codeInput.value = 'جاري توليد الكود...';
-
-  listViewEl.style.display = 'none';
-  formViewEl.style.display = 'block';
-  if (detailsPanelEl) detailsPanelEl.style.display = 'none';
-
-  const { data, error } = await supabase.rpc('next_project_code');
-  if (error || !data) {
-    codeInput.value = '';
-    showMessage('تعذر توليد كود المشروع تلقائياً من قاعدة البيانات: ' + (error?.message || ''), 'error');
-    return;
-  }
-  codeInput.value = data;
-}
-
-function openEditView(project) {
-  hideMessage();
-  editingProjectId = project.id;
-  formTitleEl.textContent = `تعديل مشروع (${project.code})`;
-  saveBtn.textContent = 'تحديث المشروع';
-
-  codeInput.value = project.code || '';
-  titleInput.value = project.title || '';
-  clientInput.value = project.client_name || '';
-  phoneInput.value = project.client_phone || '';
-  statusInput.value = project.status || 'active';
-  notesInput.value = project.notes || '';
-
-  listViewEl.style.display = 'none';
-  formViewEl.style.display = 'block';
-  if (detailsPanelEl) detailsPanelEl.style.display = 'none';
-}
-
-function closeFormView() {
-  editingProjectId = null;
-  formEl.reset();
-  formViewEl.style.display = 'none';
-  listViewEl.style.display = 'block';
-}
-
-async function loadAggregates() {
-  woCountByProject = {};
-  woTotalByProject = {};
-  paidByProject = {};
-  matCostByProject = {};
-
-  const [woRes, payRes, invRes] = await Promise.all([
-    supabase.from('work_orders').select('id, project_id, total_price'),
-    supabase.from('project_payments').select('project_id, amount, payment_type'),
-    supabase.from('inventory_movements').select('project_id, total_cost, movement_type')
+async function refreshAll() {
+  const [{ data: p }, { data: w }, { data: pay }, { data: mov }] = await Promise.all([
+    supabase.from("projects").select("*").order("created_at", { ascending: false }),
+    supabase.from("work_orders").select("*"),
+    supabase.from("project_payments").select("*").order("due_date", { ascending: true }),
+    supabase.from("inventory_movements").select("*").eq("movement_type", "out"),
   ]);
-
-  if (!woRes.error && Array.isArray(woRes.data)) {
-    for (const row of woRes.data) {
-      if (!row.project_id) continue;
-      woCountByProject[row.project_id] = (woCountByProject[row.project_id] || 0) + 1;
-      woTotalByProject[row.project_id] = (woTotalByProject[row.project_id] || 0) + Number(row.total_price || 0);
-    }
-  }
-
-  if (!payRes.error && Array.isArray(payRes.data)) {
-    for (const row of payRes.data) {
-      if (!row.project_id) continue;
-      if (row.payment_type === 'paid' || !row.payment_type) {
-        paidByProject[row.project_id] = (paidByProject[row.project_id] || 0) + Number(row.amount || 0);
-      }
-    }
-  }
-
-  if (!invRes.error && Array.isArray(invRes.data)) {
-    for (const row of invRes.data) {
-      if (!row.project_id) continue;
-      if (row.movement_type === 'out') {
-        matCostByProject[row.project_id] = (matCostByProject[row.project_id] || 0) + Number(row.total_cost || 0);
-      }
-    }
-  }
-}
-
-async function loadProjects() {
-  const { data, error } = await supabase
-    .from('projects')
-    .select('*')
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    showMessage('خطأ في تحميل المشاريع: ' + error.message, 'error');
-    return;
-  }
-
-  allProjects = data || [];
-  await loadAggregates();
+  allProjects = p || [];
+  allWOs = w || [];
+  allPayments = pay || [];
+  allInvMovs = mov || [];
   renderProjectsTable();
 }
 
+function computeProjectMetrics(proj) {
+  const wos = allWOs.filter((w) => w.project_id === proj.id);
+  const woIds = new Set(wos.map((w) => w.id));
+  const totalWO = wos.reduce((s, w) => s + Number(w.total_price || 0), 0);
+
+  const pays = allPayments.filter((x) => x.project_id === proj.id);
+  const collected = pays
+    .filter((x) => x.payment_type === "paid" || Boolean(x.paid_at))
+    .reduce((s, x) => s + Number(x.amount || 0), 0);
+
+  const remaining = Math.max(0, totalWO - collected);
+  const matCost = allInvMovs
+    .filter((m) => m.project_id === proj.id || woIds.has(m.work_order_id))
+    .reduce((s, m) => s + Number(m.total_cost || 0), 0);
+
+  return { woCount: wos.length, totalWO, collected, remaining, matCost, wos, pays };
+}
+
 function renderProjectsTable() {
-  const q = (searchInput?.value || '').trim().toLowerCase();
-  const filtered = allProjects.filter((p) => {
-    if (!q) return true;
-    return (
-      String(p.code || '').toLowerCase().includes(q) ||
-      String(p.title || '').toLowerCase().includes(q) ||
-      String(p.client_name || '').toLowerCase().includes(q) ||
-      String(p.client_phone || '').toLowerCase().includes(q)
-    );
-  });
+  const q = document.getElementById("projSearch").value.trim().toLowerCase();
+  const tbody = document.getElementById("projectsBody");
 
-  if (!filtered.length) {
-    tbodyEl.innerHTML = `
+  const filtered = allProjects.filter((p) =>
+    !q || p.code.toLowerCase().includes(q) || p.title.toLowerCase().includes(q) || p.client_name.toLowerCase().includes(q)
+  );
+
+  tbody.innerHTML = filtered.map((p) => {
+    const m = computeProjectMetrics(p);
+    const lockBadge = p.is_locked ? `<span class="badge badge-danger">مقفل</span>` : `<span class="badge badge-success">نشط</span>`;
+    return `
       <tr>
-        <td colspan="9" style="text-align:center; padding:20px;">لا توجد مشاريع مطابقة حالياً</td>
-      </tr>`;
-    return;
-  }
-
-  tbodyEl.innerHTML = filtered
-    .map((p) => {
-      const woCount = woCountByProject[p.id] || 0;
-      const totalWo = woTotalByProject[p.id] || 0;
-      const paid = paidByProject[p.id] || 0;
-      const remaining = totalWo - paid;
-      const matCost = matCostByProject[p.id] || 0;
-
-      return `
-        <tr data-id="${p.id}">
-          <td class="ltr-code"><strong>${escapeHtml(p.code)}</strong></td>
-          <td>
-            <div><strong>${escapeHtml(p.title)}</strong></div>
-            <div class="text-muted">${escapeHtml(p.client_name)}${p.client_phone ? ` — <span class="ltr-code">${escapeHtml(p.client_phone)}</span>` : ''}</div>
-          </td>
-          <td>${woCount}</td>
-          <td>${formatMoney(totalWo)}</td>
-          <td>${formatMoney(paid)}</td>
-          <td>${formatMoney(remaining)}</td>
-          <td>${formatMoney(matCost)}</td>
-          <td>${renderStatusBadge(p.status)}</td>
-          <td style="white-space:nowrap; display:flex; gap:6px;">
-            <button type="button" class="btn btn-sm edit-project-btn" data-id="${p.id}">تعديل</button>
-            <button type="button" class="btn btn-sm btn-danger delete-project-btn" data-id="${p.id}">حذف</button>
-          </td>
-        </tr>`;
-    })
-    .join('');
+        <td class="ltr-code" style="font-weight:700;">${p.code}</td>
+        <td>
+          <div style="font-weight:700;">${p.title}</div>
+          <div style="font-size:0.82rem;color:var(--muted);">${p.client_name}</div>
+        </td>
+        <td>${m.woCount}</td>
+        <td>${formatMoney(m.totalWO)}</td>
+        <td style="color:var(--success);font-weight:700;">${formatMoney(m.collected)}</td>
+        <td style="color:var(--primary);font-weight:700;">${formatMoney(m.remaining)}</td>
+        <td>${formatMoney(m.matCost)}</td>
+        <td>${lockBadge}</td>
+        <td style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-ghost btn-sm" onclick="window.__openProject('${p.id}')">التفاصيل والدفعات</button>
+          ${sessionCtx.profile.role === "owner" ? `<button class="btn btn-warning btn-sm" onclick="window.__toggleLock('${p.id}', ${!p.is_locked})">${p.is_locked ? "فك القفل" : "قفل المشروع"}</button>` : ""}
+        </td>
+      </tr>
+    `;
+  }).join("") || `<tr><td colspan="9" style="color:var(--muted);">لا توجد مشاريع مطابقة.</td></tr>`;
 }
 
-async function handleSaveProject(e) {
-  e.preventDefault();
-  hideMessage();
+window.__toggleLock = async (projectId, nextLock) => {
+  const { error } = await supabase.from("projects").update({ is_locked: nextLock, status: nextLock ? "archived" : "active" }).eq("id", projectId);
+  if (error) return showMsg(error.message, true);
+  await logAudit(sessionCtx.profile, nextLock ? "قفل وأرشفة مشروع" : "فك قفل مشروع", "projects", projectId);
+  await refreshAll();
+};
 
-  const title = titleInput.value.trim();
-  const clientName = clientInput.value.trim();
-  const clientPhone = phoneInput.value.trim() || null;
-  const status = statusInput.value || 'active';
-  const notes = notesInput.value.trim() || null;
+window.__openProject = (projectId) => {
+  const proj = allProjects.find((x) => x.id === projectId);
+  if (!proj) return;
+  const m = computeProjectMetrics(proj);
+  const panel = document.getElementById("projectDetailsPanel");
+  panel.style.display = "block";
 
-  if (!title || !clientName) {
-    showMessage('يرجى إدخال اسم المشروع واسم العميل.', 'error');
-    return;
-  }
+  panel.innerHTML = `
+    <div class="panel-header">
+      <h3 class="panel-title">تفاصيل المشروع: <span class="ltr-code">${proj.code}</span> — ${proj.title}</h3>
+      <button class="btn btn-ghost btn-sm" onclick="document.getElementById('projectDetailsPanel').style.display='none'">إغلاق</button>
+    </div>
 
-  saveBtn.disabled = true;
+    <div class="grid-cards" style="margin-bottom:16px;">
+      <div class="stat-card"><div class="stat-label">إجمالي أوامر الشغل</div><div class="stat-value">${formatMoney(m.totalWO)}</div></div>
+      <div class="stat-card"><div class="stat-label">المحصّل فعليًا</div><div class="stat-value" style="color:var(--success);">${formatMoney(m.collected)}</div></div>
+      <div class="stat-card"><div class="stat-label">المتبقي على العميل</div><div class="stat-value" style="color:var(--primary);">${formatMoney(m.remaining)}</div></div>
+      <div class="stat-card"><div class="stat-label">تكلفة الخامات</div><div class="stat-value" style="color:var(--warning);">${formatMoney(m.matCost)}</div></div>
+    </div>
 
-  try {
-    if (editingProjectId) {
-      const { error } = await supabase
-        .from('projects')
-        .update({
-          title,
-          client_name: clientName,
-          client_phone: clientPhone,
-          status,
-          notes
-        })
-        .eq('id', editingProjectId);
+    <form id="addPaymentForm" class="form-grid" style="margin-bottom:18px;">
+      <div class="form-group">
+        <label>المبلغ</label>
+        <input id="payAmount" type="number" step="0.01" min="0.01" required />
+      </div>
+      <div class="form-group">
+        <label>النوع</label>
+        <select id="payType">
+          <option value="paid">تحصيل دفعة الآن (يضاف للخزنة)</option>
+          <option value="scheduled">قسط / دفعة مجدولة مستحقة</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>تاريخ الاستحقاق</label>
+        <input id="payDueDate" type="date" value="${todayISO()}" required />
+      </div>
+      <div class="form-group">
+        <label>ملاحظة</label>
+        <input id="payNotes" placeholder="مثال: دفعة تحت الحساب" />
+      </div>
+      <div style="display:flex;align-items:flex-end;">
+        <button type="submit" class="btn btn-success">تسجيل</button>
+      </div>
+    </form>
 
-      if (error) throw error;
-      showMessage('تم تحديث بيانات المشروع بنجاح.', 'success');
-    } else {
-      let code = codeInput.value.trim();
-      if (!code || code === 'جاري توليد الكود...') {
-        const { data: rpcCode, error: rpcErr } = await supabase.rpc('next_project_code');
-        if (rpcErr || !rpcCode) {
-          throw new Error('تعذر الحصول على كود المشروع التلقائي.');
-        }
-        code = rpcCode;
-      }
+    <h4 style="margin:0 0 10px;">سجل الدفعات ومواعيد الاستحقاق</h4>
+    <div class="table-wrap" style="margin-bottom:18px;">
+      <table>
+        <thead><tr><th>المبلغ</th><th>الحالة</th><th>تاريخ الاستحقاق</th><th>ملاحظات</th><th>إجراء</th></tr></thead>
+        <tbody>
+          ${m.pays.map((x) => {
+            const isPaid = x.payment_type === "paid" || Boolean(x.paid_at);
+            return `
+              <tr>
+                <td>${formatMoney(x.amount)}</td>
+                <td><span class="badge ${isPaid ? "badge-success" : "badge-warning"}">${isPaid ? "محصّل" : "مستحق"}</span></td>
+                <td class="ltr-code">${x.due_date || "-"}</td>
+                <td>${x.notes || "-"}</td>
+                <td>${!isPaid ? `<button class="btn btn-primary btn-sm" onclick="window.__collectPayment('${x.id}', '${proj.id}', ${x.amount})">تحصيل الآن</button>` : "-"}</td>
+              </tr>
+            `;
+          }).join("") || `<tr><td colspan="5" style="color:var(--muted);">لا توجد دفعات مسجلة.</td></tr>`}
+        </tbody>
+      </table>
+    </div>
 
-      const { error } = await supabase
-        .from('projects')
-        .insert({
-          code,
-          title,
-          client_name: clientName,
-          client_phone: clientPhone,
-          status,
-          notes,
-          created_by: currentUser?.id || null
-        });
+    <h4 style="margin:0 0 10px;">أوامر الشغل التابعة للمشروع</h4>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>رقم الأمر</th><th>البند</th><th>السعر</th><th>الحالة</th><th>طباعة</th></tr></thead>
+        <tbody>
+          ${m.wos.map((w) => `
+            <tr>
+              <td class="ltr-code">${w.wo_number}</td>
+              <td>${w.item_name}</td>
+              <td>${formatMoney(w.total_price)}</td>
+              <td><span class="badge badge-info">${w.status}</span></td>
+              <td><a class="btn btn-ghost btn-sm" href="work-order-print.html?id=${w.id}">طباعة A4</a></td>
+            </tr>
+          `).join("") || `<tr><td colspan="5" style="color:var(--muted);">لا توجد أوامر شغل على هذا المشروع.</td></tr>`}
+        </tbody>
+      </table>
+    </div>
+  `;
 
-      if (error) throw error;
-      showMessage(`تم إنشاء المشروع بنجاح بكود (${code}).`, 'success');
+  document.getElementById("addPaymentForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const amount = Number(document.getElementById("payAmount").value);
+    const paymentType = document.getElementById("payType").value;
+    const dueDate = document.getElementById("payDueDate").value;
+    const notes = document.getElementById("payNotes").value.trim() || `دفعة مشروع ${proj.code}`;
+
+    const isPaidNow = paymentType === "paid";
+    const { error } = await supabase.from("project_payments").insert({
+      project_id: proj.id,
+      amount,
+      payment_type: paymentType,
+      due_date: dueDate,
+      paid_at: isPaidNow ? new Date().toISOString() : null,
+      notes,
+      created_by: sessionCtx.profile.id,
+    });
+    if (error) return showMsg(error.message, true);
+
+    if (isPaidNow) {
+      await supabase.from("treasury_transactions").insert({
+        direction: "in",
+        category: "client_payment",
+        amount,
+        description: `تحصيل من العميل (${proj.client_name}) — ${notes}`,
+        project_id: proj.id,
+        created_by: sessionCtx.profile.id,
+      });
     }
 
-    closeFormView();
-    await loadProjects();
-  } catch (err) {
-    showMessage('حدث خطأ أثناء حفظ المشروع: ' + (err.message || err), 'error');
-  } finally {
-    saveBtn.disabled = false;
-  }
-}
+    await logAudit(sessionCtx.profile, "تسجيل دفعة مشروع", "project_payments", proj.id, { amount, paymentType });
+    showMsg("تم تسجيل الدفعة وتحديث الخزنة.");
+    await refreshAll();
+    window.__openProject(proj.id);
+  });
+};
 
-async function handleDeleteProject(projectId) {
-  hideMessage();
-  const project = allProjects.find((p) => p.id === projectId);
-  if (!project) return;
-
-  const linkedCount = woCountByProject[projectId] || 0;
-  if (linkedCount > 0) {
-    showMessage(
-      `لا يمكن حذف المشروع (${project.code}) لوجود ${linkedCount} أمر شغل مرتبط به. يجب حذف أو نقل أوامر الشغل أولاً.`,
-      'error'
-    );
-    return;
-  }
-
-  const ok = window.confirm(`هل أنت متأكد من حذف المشروع (${project.code} — ${project.title})؟ سيتم إلغاء كوده نهائياً ولن يُعاد استخدامه.`);
-  if (!ok) return;
-
-  try {
-    const { error } = await supabase
-      .from('projects')
-      .delete()
-      .eq('id', projectId);
-
-    if (error) {
-      if (error.code === '23503') {
-        showMessage('لا يمكن حذف المشروع لوجود أوامر شغل مرتبطة به في قاعدة البيانات.', 'error');
-        return;
-      }
-      throw error;
-    }
-
-    showMessage(`تم حذف المشروع (${project.code}) وإلغاء كوده نهائياً.`, 'success');
-    await loadProjects();
-  } catch (err) {
-    showMessage('تعذر حذف المشروع: ' + (err.message || err), 'error');
-  }
-}
-
-tbodyEl.addEventListener('click', (e) => {
-  const editBtn = e.target.closest('.edit-project-btn');
-  if (editBtn) {
-    const proj = allProjects.find((p) => p.id === editBtn.dataset.id);
-    if (proj) openEditView(proj);
-    return;
-  }
-
-  const delBtn = e.target.closest('.delete-project-btn');
-  if (delBtn) {
-    handleDeleteProject(delBtn.dataset.id);
-  }
-});
-
-openCreateBtn?.addEventListener('click', openCreateView);
-backBtn?.addEventListener('click', closeFormView);
-cancelBtn?.addEventListener('click', closeFormView);
-formEl?.addEventListener('submit', handleSaveProject);
-searchInput?.addEventListener('input', renderProjectsTable);
-
-(async function init() {
-  const auth = await requireAuth?.();
-  currentUser = auth?.user || auth?.profile || null;
-  await renderShell?.('projects');
-  await loadProjects();
-})();
+window.__collectPayment = async (paymentId, projectId, amount) => {
+  const proj = allProjects.find((x) => x.id === projectId);
+  await supabase.from("project_payments").update({ payment_type: "paid", paid_at: new Date().toISOString() }).eq("id", paymentId);
+  await supabase.from("treasury_transactions").insert({
+    direction: "in",
+    category: "client_payment",
+    amount: Number(amount),
+    description: `تحصيل قسط مستحق لمشروع ${proj ? proj.code : ""}`,
+    project_id: projectId,
+    created_by: sessionCtx.profile.id,
+  });
+  await logAudit(sessionCtx.profile, "تحصيل دفعة مستحقة", "project_payments", paymentId, { amount });
+  await refreshAll();
+  window.__openProject(projectId);
+};
