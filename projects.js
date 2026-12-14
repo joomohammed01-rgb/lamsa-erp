@@ -291,4 +291,4 @@ window.__openProject = (projectId) => {
                 <tr>
                   <td>${formatMoney(x.amount)}</td>
                   <td><span class="badge ${isPaid ? "badge-success" : "badge-warning"}">${isPaid ? "محصّل" : "مستحق"}</span></td>
-                  <td class="ltr-code">${x.due_
+<td class="ltr-code">${x.due_date || "-"}</td>
