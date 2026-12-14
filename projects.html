@@ -14,63 +14,92 @@
       <main class="content-container">
         <div id="projMsg" class="alert-box" style="display:none;"></div>
 
-        <div class="panel">
-          <div class="panel-header">
-            <h2 class="panel-title">إضافة مشروع جديد</h2>
+        <!-- وضع عرض القائمة الرئيسي -->
+        <div id="projectsListView">
+          <div class="panel">
+            <div class="panel-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+              <div>
+                <h2 class="panel-title">قائمة المشاريع وتجميع الحسابات</h2>
+              </div>
+              <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                <input id="projSearch" placeholder="بحث بالكود أو اسم المشروع أو العميل..." style="max-width:280px;" />
+                <button id="openCreateProjectBtn" type="button" class="btn btn-primary">+ إنشاء مشروع جديد</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>الكود</th>
+                    <th>المشروع / العميل</th>
+                    <th>أوامر الشغل</th>
+                    <th>إجمالي الأوامر</th>
+                    <th>المحصّل</th>
+                    <th>المتبقي (آجل)</th>
+                    <th>تكلفة الخامات</th>
+                    <th>الحالة</th>
+                    <th>إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="projectsBody"></tbody>
+              </table>
+            </div>
           </div>
-          <form id="createProjectForm" class="form-grid">
-            <div class="form-group">
-              <label>كود المشروع</label>
-              <input id="projCode" class="ltr-code" placeholder="مثال: LMS-2026-001" required />
-            </div>
-            <div class="form-group">
-              <label>اسم المشروع</label>
-              <input id="projTitle" placeholder="مثال: واجهة وحروف بارزة فرع المعادي" required />
-            </div>
-            <div class="form-group">
-              <label>اسم العميل</label>
-              <input id="projClient" placeholder="اسم العميل أو الشركة" required />
-            </div>
-            <div class="form-group">
-              <label>تليفون العميل</label>
-              <input id="projPhone" class="ltr-code" placeholder="01xxxxxxxxx" />
-            </div>
-            <div class="form-group" style="grid-column: 1 / -1;">
-              <label>ملاحظات</label>
-              <input id="projNotes" placeholder="أي ملاحظات إضافية" />
-            </div>
-            <div>
-              <button type="submit" class="btn btn-primary">حفظ المشروع</button>
-            </div>
-          </form>
+
+          <div id="projectDetailsPanel" class="panel" style="display:none;"></div>
         </div>
 
-        <div class="panel">
-          <div class="panel-header">
-            <h2 class="panel-title">قائمة المشاريع وتجميع الحسابات</h2>
-            <input id="projSearch" placeholder="بحث بالكود أو العميل..." style="max-width:260px;" />
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>الكود</th>
-                  <th>المشروع / العميل</th>
-                  <th>أوامر الشغل</th>
-                  <th>إجمالي الأوامر</th>
-                  <th>المحصّل</th>
-                  <th>المتبقي (آجل)</th>
-                  <th>تكلفة الخامات</th>
-                  <th>الحالة</th>
-                  <th>إجراءات</th>
-                </tr>
-              </thead>
-              <tbody id="projectsBody"></tbody>
-            </table>
+        <!-- وضع الصفحة الكاملة لإنشاء أو تعديل مشروع -->
+        <div id="projectFormView" style="display:none;">
+          <div class="panel">
+            <div class="panel-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+              <h2 id="projectFormTitle" class="panel-title">إنشاء مشروع جديد</h2>
+              <button id="backToProjectsBtn" type="button" class="btn">رجوع إلى قائمة المشاريع</button>
+            </div>
+
+            <form id="createProjectForm" class="form-grid">
+              <div class="form-group">
+                <label>كود المشروع (تلقائي)</label>
+                <input id="projCode" class="ltr-code" placeholder="يتم توليده تلقائياً (PR 1...)" readonly />
+              </div>
+
+              <div class="form-group">
+                <label>اسم المشروع</label>
+                <input id="projTitle" placeholder="مثال: واجهة وحروف بارزة فرع المعادي" required />
+              </div>
+
+              <div class="form-group">
+                <label>اسم العميل</label>
+                <input id="projClient" placeholder="اسم العميل أو الشركة" required />
+              </div>
+
+              <div class="form-group">
+                <label>تليفون العميل</label>
+                <input id="projPhone" class="ltr-code" placeholder="01xxxxxxxxx" />
+              </div>
+
+              <div class="form-group">
+                <label>حالة المشروع</label>
+                <select id="projStatus">
+                  <option value="active">نشط</option>
+                  <option value="completed">مكتمل</option>
+                  <option value="archived">مؤرشف</option>
+                </select>
+              </div>
+
+              <div class="form-group" style="grid-column: 1 / -1;">
+                <label>ملاحظات</label>
+                <input id="projNotes" placeholder="أي ملاحظات إضافية" />
+              </div>
+
+              <div style="display:flex; gap:10px; align-items:center; grid-column: 1 / -1;">
+                <button id="saveProjectBtn" type="submit" class="btn btn-primary">حفظ المشروع</button>
+                <button id="cancelProjectFormBtn" type="button" class="btn">إلغاء</button>
+              </div>
+            </form>
           </div>
         </div>
-
-        <div id="projectDetailsPanel" class="panel" style="display:none;"></div>
       </main>
     </div>
   </div>
