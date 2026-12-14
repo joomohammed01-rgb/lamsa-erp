@@ -7,6 +7,7 @@ let projects = [], pricingItems = [], staffList = [], workOrders = [], stagesByW
 let pendingFiles = [], existingUrls = [], activeTasksWoId = null;
 
 const canSeePrices = ctx && (ctx.profile.role === "owner" || ctx.profile.role === "accounting");
+const canDeleteWo = ctx && (ctx.profile.role === "owner" || ctx.profile.role === "accounting");
 
 if (ctx) {
   setupRoleUI();
@@ -107,7 +108,6 @@ function bindEvents() {
     recalcPrice();
   });
 
-  // لصق مباشر Ctrl+V
   const handlePaste = (e) => {
     const items = e.clipboardData?.items || [];
     for (const it of items) {
@@ -131,8 +131,6 @@ function bindEvents() {
   });
 
   document.getElementById("newWoBtn")?.addEventListener("click", openCreateWorkOrderForm);
-  document.getElementById("createWoBtn")?.addEventListener("click", openCreateWorkOrderForm);
-
   document.getElementById("cancelWoEditBtn").addEventListener("click", resetForm);
   document.getElementById("woSearch").addEventListener("input", renderWorkOrders);
   document.getElementById("woFilterStatus").addEventListener("change", renderWorkOrders);
@@ -209,7 +207,6 @@ async function saveWorkOrder(e) {
       if (error) throw error;
       woId = data.id;
 
-      // إنشاء مراحل التنفيذ الافتراضية
       const stageRows = DEFAULT_STAGES.map((st) => ({
         work_order_id: woId,
         stage_name: st.stage_name,
@@ -224,7 +221,6 @@ async function saveWorkOrder(e) {
     const finalUrls = [...existingUrls, ...newUrls];
     await supabase.from("work_orders").update({ screenshot_urls: finalUrls }).eq("id", woId);
 
-    // تحديث المكلفين
     const selectedAssignees = Array.from(document.querySelectorAll("input[name='woAssignee']:checked")).map((x) => x.value);
     await supabase.from("work_order_assignees").delete().eq("work_order_id", woId);
     if (selectedAssignees.length) {
@@ -298,6 +294,21 @@ async function loadAll() {
 window.__openWoTasks = (woId) => {
   activeTasksWoId = activeTasksWoId === woId ? null : woId;
   renderWorkOrders();
+  const target = document.getElementById(`wo-card-${woId}`);
+  if (target) target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+};
+
+window.__deleteWO = async (woId, woNumber) => {
+  if (!canDeleteWo) return showMsg("ليس لديك صلاحية حذف أمر الشغل.", true);
+  if (!confirm(`هل أنت متأكد من حذف أمر الشغل (${woNumber})؟`)) return;
+
+  const { error } = await supabase.from("work_orders").delete().eq("id", woId);
+  if (error) return showMsg(error.message, true);
+
+  await logAudit(ctx.profile, "حذف أمر شغل", "work_orders", woId, { wo_number: woNumber });
+  if (activeTasksWoId === woId) activeTasksWoId = null;
+  showMsg("تم حذف أمر الشغل بنجاح.");
+  await loadAll();
 };
 
 function renderWorkOrders() {
@@ -311,7 +322,7 @@ function renderWorkOrders() {
     const matchQ = !q ||
       w.wo_number.toLowerCase().includes(q) ||
       w.item_name.toLowerCase().includes(q) ||
-      (p && (p.code.toLowerCase().includes(q) || p.title.toLowerCase().includes(q)));
+      (p && (p.code.toLowerCase().includes(q) || p.title.toLowerCase().includes(q) || (p.client_name || "").toLowerCase().includes(q)));
     const matchSt = !statusFilter || w.status === statusFilter;
     return matchQ && matchSt;
   });
@@ -322,29 +333,43 @@ function renderWorkOrders() {
     return;
   }
 
-  // 1) جدول الأكواد في الأعلى
-  const codesTableHtml = `
+  const mainTableHtml = `
     <div class="table-wrap" style="margin-bottom:18px;">
       <table>
         <thead>
           <tr>
-            <th>رقم أمر الشغل</th>
-            <th>كود المشروع</th>
-            <th>البند</th>
+            <th>كود أمر الشغل</th>
+            <th>اسم المشروع</th>
+            <th>اسم العميل</th>
             <th>الحالة</th>
-            ${canSeePrices ? `<th>الإجمالي</th>` : ""}
+            <th>عدد وأهمية أمر الشغل</th>
+            <th>المهام</th>
+            <th>الإجراءات</th>
           </tr>
         </thead>
         <tbody>
           ${filtered.map((w) => {
             const p = projMap[w.project_id];
+            const importanceText = canSeePrices
+              ? `${w.quantity} | ${formatMoney(w.total_price)}`
+              : `${w.quantity} ${w.pricing_type === "meter" ? "م" : "قطعة"}`;
             return `
               <tr>
                 <td class="ltr-code"><strong>${w.wo_number}</strong></td>
-                <td class="ltr-code">${p ? p.code : "-"}</td>
-                <td>${w.item_name}</td>
+                <td>${p ? `${p.title} (${w.item_name})` : w.item_name}</td>
+                <td>${p ? (p.client_name || "-") : "-"}</td>
                 <td><span class="badge badge-warning">${WO_STATUS_LABELS[w.status] || w.status}</span></td>
-                ${canSeePrices ? `<td style="font-weight:700;color:var(--success);">${formatMoney(w.total_price)}</td>` : ""}
+                <td style="font-weight:700;color:var(--success);">${importanceText}</td>
+                <td>
+                  <button type="button" class="btn btn-info btn-sm" onclick="window.__openWoTasks('${w.id}')">المهام</button>
+                </td>
+                <td>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <a class="btn btn-primary btn-sm" href="work-order-print.html?id=${w.id}">طباعة</a>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="window.__editWO('${w.id}')">تعديل</button>
+                    ${canDeleteWo ? `<button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteWO('${w.id}', '${w.wo_number}')">حذف</button>` : ""}
+                  </div>
+                </td>
               </tr>
             `;
           }).join("")}
@@ -353,7 +378,6 @@ function renderWorkOrders() {
     </div>
   `;
 
-  // 2) تفاصيل الأوامر أسفل الجدول + زر المهام جنب كل أمر شغل
   const cardsHtml = filtered.map((w) => {
     const p = projMap[w.project_id];
     const assignedNames = (assigneesByWO[w.id] || []).map((uid) => staffMap[uid]?.full_name).filter(Boolean);
@@ -382,13 +406,13 @@ function renderWorkOrders() {
         <div style="font-size:0.88rem;color:var(--muted);">
           ${stages.length
             ? stages.map((st, i) => `<div style="margin-bottom:4px;">${i + 1}. <strong>${st.stage_name}</strong> — ${st.status === "completed" ? "مكتملة" : "قيد التنفيذ"}</div>`).join("")
-            : "المهام المخصصة لهذا الأمر ستُعرض هنا فور تحديد أسماء المهام."}
+            : "سيتم تخصيص المهام الخاصة بهذا الأمر فور تحديد أسماء المهام."}
         </div>
       </div>
     ` : "";
 
     return `
-      <div class="panel" style="background:var(--bg);margin-bottom:14px;">
+      <div id="wo-card-${w.id}" class="panel" style="background:var(--bg);margin-bottom:14px;">
         <div class="panel-header" style="margin-bottom:10px;">
           <div>
             <span class="badge badge-info ltr-code">${p ? p.code : ""}</span>
@@ -401,6 +425,7 @@ function renderWorkOrders() {
             <button type="button" class="btn btn-info btn-sm" onclick="window.__openWoTasks('${w.id}')">المهام</button>
             <button class="btn btn-ghost btn-sm" onclick="window.__editWO('${w.id}')">✎ تعديل</button>
             <a class="btn btn-primary btn-sm" href="work-order-print.html?id=${w.id}">🖨 طباعة A4</a>
+            ${canDeleteWo ? `<button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteWO('${w.id}', '${w.wo_number}')">حذف</button>` : ""}
           </div>
         </div>
 
@@ -420,7 +445,7 @@ function renderWorkOrders() {
     `;
   }).join("");
 
-  listEl.innerHTML = codesTableHtml + cardsHtml;
+  listEl.innerHTML = mainTableHtml + cardsHtml;
 }
 
 window.__editWO = (woId) => {
@@ -467,7 +492,6 @@ window.__completeStage = async (woId, stageId, stageName) => {
 
   if (error) return showMsg(error.message, true);
 
-  // تحديث حالة أمر الشغل تلقائيًا
   const { data: updatedStages } = await supabase.from("work_order_stages").select("status").eq("work_order_id", woId);
   const allDone = (updatedStages || []).length > 0 && updatedStages.every((s) => s.status === "completed");
   await supabase.from("work_orders").update({
