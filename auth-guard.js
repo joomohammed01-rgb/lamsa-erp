@@ -1,6 +1,33 @@
 // حماية الجلسة والصلاحيات وبناء القائمة الجانبية والشريط العلوي
 import { supabase } from "./config.js";
-import { ROLE_LABELS, DEPT_LABELS } from "./formatters.js";
+
+let externalRoleLabels = {};
+let externalDeptLabels = {};
+
+try {
+  const fmt = await import("./formatters.js");
+  if (fmt.ROLE_LABELS && typeof fmt.ROLE_LABELS === "object") {
+    externalRoleLabels = fmt.ROLE_LABELS;
+  }
+  if (fmt.DEPT_LABELS && typeof fmt.DEPT_LABELS === "object") {
+    externalDeptLabels = fmt.DEPT_LABELS;
+  }
+} catch (_) {}
+
+const ROLE_LABELS = {
+  owner: "صاحب الشركة",
+  accounting: "محاسبة / إدارة",
+  technician: "فني / تشغيل",
+  warehouse: "أمين مخزن",
+  ...externalRoleLabels,
+};
+
+const DEPT_LABELS = {
+  accounting: "الحسابات",
+  operations: "التشغيل",
+  general: "عام",
+  ...externalDeptLabels,
+};
 
 const NAV_ITEMS = [
   { href: "dashboard.html", label: "الرئيسية (المالية)", roles: ["owner"] },
@@ -30,34 +57,37 @@ export async function initSession({ allowedRoles = [], pageTitle = "" }) {
   let profile = null;
   let session = null;
 
-  // 1) التحقق من جلسة Supabase Auth إن وجدت
-  const { data: sessData } = await supabase.auth.getSession();
-  session = sessData?.session || null;
+  try {
+    const { data: sessData } = await supabase.auth.getSession();
+    session = sessData?.session || null;
 
-  if (session?.user?.id) {
-    const { data: prof } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", session.user.id)
-      .maybeSingle();
-    if (prof) profile = prof;
-  }
+    if (session?.user?.id) {
+      const { data: prof } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", session.user.id)
+        .maybeSingle();
+      if (prof) profile = prof;
+    }
+  } catch (_) {}
 
-  // 2) لو مفيش جلسة Auth، نعتمد على الجلسة المحلية للموظف المضاف من النظام
   if (!profile) {
     const localProf = getLocalProfile();
     if (localProf) {
-      // محاولة جلب أحدث حالة للموظف من قاعدة البيانات دون إسقاط الجلسة عند خطأ الشبكة
-      const { data: freshProf, error: freshErr } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", localProf.id)
-        .maybeSingle();
+      try {
+        const { data: freshProf, error: freshErr } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", localProf.id)
+          .maybeSingle();
 
-      if (!freshErr && freshProf) {
-        profile = freshProf;
-        localStorage.setItem("lamsa_local_profile", JSON.stringify(freshProf));
-      } else {
+        if (!freshErr && freshProf) {
+          profile = freshProf;
+          localStorage.setItem("lamsa_local_profile", JSON.stringify(freshProf));
+        } else {
+          profile = localProf;
+        }
+      } catch (_) {
         profile = localProf;
       }
     }
@@ -65,7 +95,9 @@ export async function initSession({ allowedRoles = [], pageTitle = "" }) {
 
   if (!profile || profile.is_active === false) {
     localStorage.removeItem("lamsa_local_profile");
-    if (session) await supabase.auth.signOut();
+    try {
+      if (session) await supabase.auth.signOut();
+    } catch (_) {}
     window.location.href = "index.html";
     return null;
   }
@@ -123,7 +155,9 @@ function renderShell(profile, pageTitle) {
 
     document.getElementById("logoutBtn")?.addEventListener("click", async () => {
       localStorage.removeItem("lamsa_local_profile");
-      await supabase.auth.signOut();
+      try {
+        await supabase.auth.signOut();
+      } catch (_) {}
       window.location.href = "index.html";
     });
 
