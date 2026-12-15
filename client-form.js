@@ -31,11 +31,17 @@ function generateClientCode() {
 }
 
 async function loadFormData() {
-  const { data: allClients } = await supabase.from("clients").select("code");
-  existingCodes = (allClients || []).map((x) => x.code);
+  const { data: allClients, error: codesErr } = await supabase.from("clients").select("code");
+  if (!codesErr) {
+    existingCodes = (allClients || []).map((x) => x.code);
+  }
 
   if (editId) {
-    const { data: c } = await supabase.from("clients").select("*").eq("id", editId).single();
+    const { data: c, error } = await supabase.from("clients").select("*").eq("id", editId).single();
+    if (error) {
+      showMsg(error.message || "تعذر تحميل بيانات العميل", true);
+      return;
+    }
     if (c) {
       document.getElementById("clientFormTitle").textContent = `تعديل عميل: ${c.name || ""}`;
       document.getElementById("clientName").value = c.name || "";
@@ -84,7 +90,7 @@ async function saveClient(e) {
         address,
         company_name: companyName || null,
         client_type: clientType,
-        created_by: ctx.profile.id,
+        created_by: ctx.profile?.id || null,
       };
       const { data, error } = await supabase.from("clients").insert(payload).select().single();
       if (error) throw error;
