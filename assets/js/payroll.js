@@ -1,15 +1,26 @@
 import { supabase } from "./config.js";
 import { initSession, logAudit } from "./auth-guard.js";
-import { formatMoney, todayISO } from "./formatters.js";
+import { formatMoney } from "./formatters.js";
+
+function safeTodayISO() {
+  try {
+    return new Date().toISOString().slice(0, 10);
+  } catch (_) {
+    return "";
+  }
+}
 
 const ctx = await initSession({ allowedRoles: ["owner", "accounting"], pageTitle: "المرتبات الأسبوعية" });
 let weeks = [], employees = [], entries = [];
 
 if (ctx) {
-  document.getElementById("wkStart").value = todayISO();
-  document.getElementById("wkEnd").value = todayISO();
+  const todayStr = safeTodayISO();
+  const startEl = document.getElementById("wkStart");
+  const endEl = document.getElementById("wkEnd");
+  if (startEl && todayStr) startEl.value = todayStr;
+  if (endEl && todayStr) endEl.value = todayStr;
 
-  document.getElementById("newWeekForm").addEventListener("submit", async (e) => {
+  document.getElementById("newWeekForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const row = {
       week_label: document.getElementById("wkLabel").value.trim(),
@@ -20,72 +31,92 @@ if (ctx) {
     if (!error && data) {
       await logAudit(ctx.profile, "فتح أسبوع مرتبات", "payroll_weeks", data.id, row);
       e.target.reset();
+      if (startEl && todayStr) startEl.value = todayStr;
+      if (endEl && todayStr) endEl.value = todayStr;
       await loadPayroll(data.id);
     }
   });
 
-  document.getElementById("weekSelect").addEventListener("change", renderSelectedWeek);
-  document.getElementById("closeWeekBtn").addEventListener("click", closeCurrentWeek);
+  document.getElementById("weekSelect")?.addEventListener("change", renderSelectedWeek);
+  document.getElementById("closeWeekBtn")?.addEventListener("click", closeCurrentWeek);
   await loadPayroll();
 }
 
 async function loadPayroll(selectId = null) {
-  const [{ data: w }, { data: emp }, { data: ent }] = await Promise.all([
-    supabase.from("payroll_weeks").select("*").order("created_at", { ascending: false }),
-    supabase.from("profiles").select("id, full_name, phone").eq("is_active", true).order("full_name"),
-    supabase.from("payroll_entries").select("*"),
-  ]);
-  weeks = w || [];
-  employees = emp || [];
-  entries = ent || [];
+  try {
+    const [{ data: w }, { data: emp }, { data: ent }] = await Promise.all([
+      supabase.from("payroll_weeks").select("*").order("created_at", { ascending: false }),
+      supabase.from("profiles").select("id, full_name, phone").eq("is_active", true).order("full_name"),
+      supabase.from("payroll_entries").select("*"),
+    ]);
+    weeks = Array.isArray(w) ? w : [];
+    employees = Array.isArray(emp) ? emp : [];
+    entries = Array.isArray(ent) ? ent : [];
+  } catch (_) {
+    weeks = [];
+    employees = [];
+    entries = [];
+  }
 
   const sel = document.getElementById("weekSelect");
-  sel.innerHTML = weeks.map((wk) => `<option value="${wk.id}">${wk.week_label} (${wk.start_date} → ${wk.end_date})</option>`).join("");
-  if (selectId) sel.value = selectId;
+  if (sel) {
+    sel.innerHTML = weeks
+      .map((wk) => `<option value="${wk.id}">${wk.week_label} (${wk.start_date} → ${wk.end_date})</option>`)
+      .join("");
+    if (selectId) sel.value = selectId;
+  }
   renderSelectedWeek();
 }
 
 function renderSelectedWeek() {
-  const weekId = document.getElementById("weekSelect").value;
+  const weekId = document.getElementById("weekSelect")?.value;
   const wk = weeks.find((x) => x.id === weekId);
   const badge = document.getElementById("weekStatusBadge");
   const closeBtn = document.getElementById("closeWeekBtn");
+  const bodyEl = document.getElementById("payrollBody");
 
   if (!wk) {
-    badge.textContent = "لا يوجد أسبوع";
-    document.getElementById("payrollBody").innerHTML = "";
+    if (badge) badge.textContent = "لا يوجد أسبوع";
+    if (bodyEl) bodyEl.innerHTML = "";
+    if (closeBtn) closeBtn.disabled = true;
     return;
   }
 
-  badge.textContent = wk.is_closed ? "مقفل (Read-only)" : "مفتوح";
-  badge.className = `badge ${wk.is_closed ? "badge-danger" : "badge-success"}`;
-  closeBtn.disabled = wk.is_closed || ctx.profile.role !== "owner";
+  if (badge) {
+    badge.textContent = wk.is_closed ? "مقفل (Read-only)" : "مفتوح";
+    badge.className = `badge ${wk.is_closed ? "badge-danger" : "badge-success"}`;
+  }
+  if (closeBtn) {
+    closeBtn.disabled = Boolean(wk.is_closed) || ctx?.profile?.role !== "owner";
+  }
 
-  document.getElementById("payrollBody").innerHTML = employees.map((emp) => {
-    const existing = entries.find((e) => e.payroll_week_id === wk.id && e.employee_id === emp.id) || {};
-    const base = Number(existing.base_salary || 0);
-    const bonus = Number(existing.bonus || 0);
-    const advTaken = Number(existing.advances_taken || 0);
-    const carriedIn = Number(existing.carried_advance_in || 0);
-    const ded = Number(existing.deductions || 0);
-    const diff = (base + bonus) - (advTaken + carriedIn + ded);
-    const netOut = diff > 0 ? diff : 0;
-    const carriedOut = diff < 0 ? Math.abs(diff) : 0;
+  if (bodyEl) {
+    bodyEl.innerHTML = employees.map((emp) => {
+      const existing = entries.find((e) => e.payroll_week_id === wk.id && e.employee_id === emp.id) || {};
+      const base = Number(existing.base_salary || 0);
+      const bonus = Number(existing.bonus || 0);
+      const advTaken = Number(existing.advances_taken || 0);
+      const carriedIn = Number(existing.carried_advance_in || 0);
+      const ded = Number(existing.deductions || 0);
+      const diff = (base + bonus) - (advTaken + carriedIn + ded);
+      const netOut = diff > 0 ? diff : 0;
+      const carriedOut = diff < 0 ? Math.abs(diff) : 0;
 
-    return `
-      <tr data-emp="${emp.id}">
-        <td><strong>${emp.full_name}</strong><div class="ltr-code" style="font-size:0.78rem;color:var(--muted);">${emp.phone}</div></td>
-        <td><input type="number" step="0.01" class="p-base" value="${base}" ${wk.is_closed ? "disabled" : ""} /></td>
-        <td><input type="number" step="0.01" class="p-bonus" value="${bonus}" ${wk.is_closed ? "disabled" : ""} /></td>
-        <td><input type="number" step="0.01" class="p-adv" value="${advTaken}" ${wk.is_closed ? "disabled" : ""} /></td>
-        <td><input type="number" step="0.01" class="p-cin" value="${carriedIn}" ${wk.is_closed ? "disabled" : ""} /></td>
-        <td><input type="number" step="0.01" class="p-ded" value="${ded}" ${wk.is_closed ? "disabled" : ""} /></td>
-        <td style="font-weight:800;color:var(--success);">${formatMoney(netOut)}</td>
-        <td style="font-weight:700;color:var(--warning);">${formatMoney(carriedOut)}</td>
-        <td>${!wk.is_closed ? `<button class="btn btn-primary btn-sm" onclick="window.__saveEntry('${wk.id}', '${emp.id}', this)">حفظ</button>` : "مقفل"}</td>
-      </tr>
-    `;
-  }).join("");
+      return `
+        <tr data-emp="${emp.id}">
+          <td><strong>${emp.full_name}</strong><div class="ltr-code" style="font-size:0.78rem;color:var(--muted);">${emp.phone || ""}</div></td>
+          <td><input type="number" step="0.01" class="p-base" value="${base}" ${wk.is_closed ? "disabled" : ""} /></td>
+          <td><input type="number" step="0.01" class="p-bonus" value="${bonus}" ${wk.is_closed ? "disabled" : ""} /></td>
+          <td><input type="number" step="0.01" class="p-adv" value="${advTaken}" ${wk.is_closed ? "disabled" : ""} /></td>
+          <td><input type="number" step="0.01" class="p-cin" value="${carriedIn}" ${wk.is_closed ? "disabled" : ""} /></td>
+          <td><input type="number" step="0.01" class="p-ded" value="${ded}" ${wk.is_closed ? "disabled" : ""} /></td>
+          <td style="font-weight:800;color:var(--success);">${formatMoney(netOut)}</td>
+          <td style="font-weight:700;color:var(--warning);">${formatMoney(carriedOut)}</td>
+          <td>${!wk.is_closed ? `<button class="btn btn-primary btn-sm" onclick="window.__saveEntry('${wk.id}', '${emp.id}', this)">حفظ</button>` : "مقفل"}</td>
+        </tr>
+      `;
+    }).join("");
+  }
 }
 
 window.__saveEntry = async (weekId, empId, btnEl) => {
