@@ -36,9 +36,7 @@ const NAV_ITEMS = [
   { href: "work-orders.html", label: "أوامر الشغل", roles: ["owner", "accounting", "technician"] },
   { href: "pricing.html", label: "كتالوج التسعير", roles: ["owner", "accounting"] },
   { href: "inventory.html", label: "المخزن", roles: ["owner", "accounting", "warehouse", "technician"] },
-  { href: "suppliers.html", label: "الموردين", roles: ["owner", "accounting"] },
   { href: "treasury.html", label: "الخزنة", roles: ["owner", "accounting"] },
-  { href: "payroll.html", label: "المرتبات الأسبوعية", roles: ["owner", "accounting"] },
   { href: "users-audit.html", label: "المستخدمين", roles: ["owner", "accounting"] },
 ];
 
