@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>إضافة صنف للمخزن — نظام شركة لمسة</title>
+  <link rel="stylesheet" href="./main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="content-container">
+        <div id="invAddMsg" class="alert-box" style="display:none;"></div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title" id="invAddTitle">إضافة صنف</h2>
+            <a href="./inventory.html" class="btn btn-ghost btn-sm">رجوع إلى القائمة</a>
+          </div>
+
+          <form id="invAddForm">
+            <div class="form-grid">
+              <div class="form-group">
+                <label>اسم الخامة *</label>
+                <input id="invName" required placeholder="مثال: أكريليك 3 مم..." />
+              </div>
+
+              <div class="form-group">
+                <label>الوحدة *</label>
+                <input id="invUnit" required placeholder="مثال: لوح / متر / قطعة / كيلو..." />
+              </div>
+
+              <div class="form-group">
+                <label>الرصيد *</label>
+                <input id="invQty" type="number" step="0.01" min="0" value="0" required />
+              </div>
+
+              <div class="form-group">
+                <label>الحد الأدنى للتنبيه *</label>
+                <input id="invMinQty" type="number" step="0.01" min="0" value="0" required />
+              </div>
+
+              <div class="form-group">
+                <label>السعر *</label>
+                <input id="invCost" type="number" step="0.01" min="0" value="0" required />
+              </div>
+            </div>
+
+            <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
+              <button id="saveInvBtn" type="submit" class="btn btn-primary">حفظ الصنف</button>
+              <a href="./inventory.html" class="btn btn-ghost">إلغاء</a>
+            </div>
+          </form>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="./inventory-add.js"></script>
+</body>
+</html>
