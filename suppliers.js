@@ -1,12 +1,20 @@
 import { supabase } from "./config.js";
 import { initSession, logAudit } from "./auth-guard.js";
-import { formatMoney, todayISO } from "./formatters.js";
+import { formatMoney } from "./formatters.js";
+
+function safeTodayISO() {
+  try {
+    return new Date().toISOString().slice(0, 10);
+  } catch (_) {
+    return "";
+  }
+}
 
 const ctx = await initSession({ allowedRoles: ["owner", "accounting"], pageTitle: "الموردين" });
 let suppliers = [], invoices = [], payments = [], invItems = [];
 
 if (ctx) {
-  document.getElementById("addSupplierForm").addEventListener("submit", async (e) => {
+  document.getElementById("addSupplierForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const row = {
       name: document.getElementById("supName").value.trim(),
@@ -49,18 +57,28 @@ function calcSupplierBalance(supId) {
 }
 
 async function loadSuppliers() {
-  const [{ data: s }, { data: i }, { data: p }, { data: it }] = await Promise.all([
-    supabase.from("suppliers").select("*").order("name"),
-    supabase.from("supplier_invoices").select("*").order("created_at", { ascending: false }),
-    supabase.from("supplier_payments").select("*").order("created_at", { ascending: false }),
-    supabase.from("inventory_items").select("*").order("name"),
-  ]);
-  suppliers = s || [];
-  invoices = i || [];
-  payments = p || [];
-  invItems = it || [];
+  try {
+    const [{ data: s }, { data: i }, { data: p }, { data: it }] = await Promise.all([
+      supabase.from("suppliers").select("*").order("name"),
+      supabase.from("supplier_invoices").select("*").order("created_at", { ascending: false }),
+      supabase.from("supplier_payments").select("*").order("created_at", { ascending: false }),
+      supabase.from("inventory_items").select("*").order("name"),
+    ]);
+    suppliers = Array.isArray(s) ? s : [];
+    invoices = Array.isArray(i) ? i : [];
+    payments = Array.isArray(p) ? p : [];
+    invItems = Array.isArray(it) ? it : [];
+  } catch (_) {
+    suppliers = [];
+    invoices = [];
+    payments = [];
+    invItems = [];
+  }
 
-  document.getElementById("suppliersBody").innerHTML = suppliers.map((sup) => {
+  const bodyEl = document.getElementById("suppliersBody");
+  if (!bodyEl) return;
+
+  bodyEl.innerHTML = suppliers.map((sup) => {
     const b = calcSupplierBalance(sup.id);
     return `
       <tr>
@@ -80,6 +98,7 @@ window.__openSupplier = (supId) => {
   if (!sup) return;
   const b = calcSupplierBalance(supId);
   const panel = document.getElementById("supplierStatementPanel");
+  if (!panel) return;
   panel.style.display = "block";
 
   panel.innerHTML = `
@@ -102,7 +121,7 @@ window.__openSupplier = (supId) => {
       <div class="form-group"><label>رقم الفاتورة</label><input id="invNum" class="ltr-code" /></div>
       <div class="form-group"><label>إجمالي المبلغ</label><input id="invTotalAmt" type="number" step="0.01" min="0" required /></div>
       <div class="form-group"><label>المدفوع وقتها (يخصم من الخزنة)</label><input id="invPaidNow" type="number" step="0.01" min="0" value="0" /></div>
-      <div class="form-group"><label>ميعاد الاستحقاق</label><input id="invDue" type="date" value="${todayISO()}" /></div>
+      <div class="form-group"><label>ميعاد الاستحقاق</label><input id="invDue" type="date" value="${safeTodayISO()}" /></div>
       <div class="form-group">
         <label>إضافة للمخزن (اختياري)</label>
         <select id="invMatId">
@@ -143,7 +162,7 @@ window.__openSupplier = (supId) => {
     </div>
   `;
 
-  document.getElementById("supInvForm").addEventListener("submit", async (e) => {
+  document.getElementById("supInvForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const docType = document.getElementById("docType").value;
     const totalAmount = Number(document.getElementById("invTotalAmt").value);
@@ -187,7 +206,7 @@ window.__openSupplier = (supId) => {
     window.__openSupplier(supId);
   });
 
-  document.getElementById("supPayForm").addEventListener("submit", async (e) => {
+  document.getElementById("supPayForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const amount = Number(document.getElementById("paySupAmt").value);
     const kind = document.getElementById("paySupKind").value;
