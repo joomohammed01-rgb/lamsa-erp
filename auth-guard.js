@@ -15,21 +15,57 @@ const NAV_ITEMS = [
   { href: "users-audit.html", label: "المستخدمين", roles: ["owner", "accounting"] },
 ];
 
-export async function initSession({ allowedRoles = [], pageTitle = "" }) {
-  const { data: { session }, error } = await supabase.auth.getSession();
-  if (error || !session) {
-    window.location.href = "index.html";
+function getLocalProfile() {
+  try {
+    const raw = localStorage.getItem("lamsa_local_profile");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.id ? parsed : null;
+  } catch (_) {
     return null;
   }
+}
 
-  const { data: profile, error: profErr } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", session.user.id)
-    .single();
+export async function initSession({ allowedRoles = [], pageTitle = "" }) {
+  let profile = null;
+  let session = null;
 
-  if (profErr || !profile || !profile.is_active) {
-    await supabase.auth.signOut();
+  // 1) التحقق من جلسة Supabase Auth إن وجدت
+  const { data: sessData } = await supabase.auth.getSession();
+  session = sessData?.session || null;
+
+  if (session?.user?.id) {
+    const { data: prof } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", session.user.id)
+      .maybeSingle();
+    if (prof) profile = prof;
+  }
+
+  // 2) لو مفيش جلسة Auth، نعتمد على الجلسة المحلية للموظف المضاف من النظام
+  if (!profile) {
+    const localProf = getLocalProfile();
+    if (localProf) {
+      // محاولة جلب أحدث حالة للموظف من قاعدة البيانات دون إسقاط الجلسة عند خطأ الشبكة
+      const { data: freshProf, error: freshErr } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", localProf.id)
+        .maybeSingle();
+
+      if (!freshErr && freshProf) {
+        profile = freshProf;
+        localStorage.setItem("lamsa_local_profile", JSON.stringify(freshProf));
+      } else {
+        profile = localProf;
+      }
+    }
+  }
+
+  if (!profile || profile.is_active === false) {
+    localStorage.removeItem("lamsa_local_profile");
+    if (session) await supabase.auth.signOut();
     window.location.href = "index.html";
     return null;
   }
@@ -40,8 +76,11 @@ export async function initSession({ allowedRoles = [], pageTitle = "" }) {
       : profile.role === "warehouse"
       ? "inventory.html"
       : "work-orders.html";
-    window.location.href = fallback;
-    return null;
+    const currentPage = window.location.pathname.split("/").pop() || "index.html";
+    if (currentPage !== fallback) {
+      window.location.href = fallback;
+      return null;
+    }
   }
 
   renderShell(profile, pageTitle);
@@ -74,7 +113,7 @@ function renderShell(profile, pageTitle) {
       </div>
       <ul class="nav-list">${linksHtml}</ul>
       <div class="sidebar-footer">
-        <div style="font-weight:700;font-size:0.9rem;">${profile.full_name}</div>
+        <div style="font-weight:700;font-size:0.9rem;">${profile.full_name || ""}</div>
         <div style="font-size:0.78rem;color:var(--muted);margin-bottom:10px;">
           ${ROLE_LABELS[profile.role] || profile.role}${deptText}
         </div>
@@ -83,6 +122,7 @@ function renderShell(profile, pageTitle) {
     `;
 
     document.getElementById("logoutBtn")?.addEventListener("click", async () => {
+      localStorage.removeItem("lamsa_local_profile");
       await supabase.auth.signOut();
       window.location.href = "index.html";
     });
@@ -99,7 +139,7 @@ function renderShell(profile, pageTitle) {
         <h1 style="margin:0;font-size:1.15rem;font-weight:800;">${pageTitle}</h1>
       </div>
       <div style="display:flex;align-items:center;gap:10px;">
-        <span class="badge badge-info ltr-code">${profile.phone}</span>
+        <span class="badge badge-info ltr-code">${profile.phone || ""}</span>
       </div>
     `;
 
@@ -111,12 +151,14 @@ function renderShell(profile, pageTitle) {
 
 export async function logAudit(profile, action, entityType, entityId = "", details = {}) {
   if (!profile) return;
-  await supabase.from("audit_logs").insert({
-    actor_id: profile.id,
-    actor_name: profile.full_name,
-    action,
-    entity_type: entityType,
-    entity_id: String(entityId || ""),
-    details,
-  });
+  try {
+    await supabase.from("audit_logs").insert({
+      actor_id: profile.id,
+      actor_name: profile.full_name,
+      action,
+      entity_type: entityType,
+      entity_id: String(entityId || ""),
+      details,
+    });
+  } catch (_) {}
 }
