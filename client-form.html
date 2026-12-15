@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>إضافة / تعديل عميل — نظام شركة لمسة</title>
+  <link rel="stylesheet" href="./main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="content-container">
+        <div id="clientFormMsg" class="alert-box" style="display:none;"></div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title" id="clientFormTitle">إضافة عميل</h2>
+            <a href="./clients.html" class="btn btn-ghost btn-sm">الرجوع إلى القائمة</a>
+          </div>
+
+          <form id="clientForm">
+            <div class="form-grid">
+              <div class="form-group">
+                <label>اسم العميل *</label>
+                <input id="clientName" required placeholder="اكتب اسم العميل..." />
+              </div>
+
+              <div class="form-group">
+                <label>الرقم *</label>
+                <input id="clientPhone" class="ltr-code" required placeholder="رقم التليفون..." />
+              </div>
+
+              <div class="form-group">
+                <label>العنوان *</label>
+                <input id="clientAddress" required placeholder="عنوان العميل..." />
+              </div>
+
+              <div class="form-group">
+                <label>اسم الشركة (اختياري)</label>
+                <input id="clientCompany" placeholder="اسم الشركة إن وجد..." />
+              </div>
+
+              <div class="form-group">
+                <label>نوع العميل *</label>
+                <select id="clientType" required>
+                  <option value="">-- اختر نوع العميل --</option>
+                  <option value="manufacturing">تصنيع</option>
+                  <option value="full_product">منتج كامل</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
+              <button id="saveClientBtn" type="submit" class="btn btn-primary">حفظ العميل</button>
+              <a href="./clients.html" class="btn btn-ghost">إلغاء</a>
+            </div>
+          </form>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="./client-form.js"></script>
+</body>
+</html>
