@@ -4,6 +4,7 @@ import { ROLE_LABELS, DEPT_LABELS } from "./formatters.js";
 
 const NAV_ITEMS = [
   { href: "dashboard.html", label: "الرئيسية (المالية)", roles: ["owner"] },
+  { href: "clients.html", label: "العملاء", roles: ["owner", "accounting"] },
   { href: "projects.html", label: "المشاريع", roles: ["owner", "accounting"] },
   { href: "work-orders.html", label: "أوامر الشغل", roles: ["owner", "accounting", "technician"] },
   { href: "pricing.html", label: "كتالوج التسعير", roles: ["owner", "accounting"] },
@@ -11,7 +12,7 @@ const NAV_ITEMS = [
   { href: "suppliers.html", label: "الموردين", roles: ["owner", "accounting"] },
   { href: "treasury.html", label: "الخزنة", roles: ["owner", "accounting"] },
   { href: "payroll.html", label: "المرتبات الأسبوعية", roles: ["owner", "accounting"] },
-  { href: "users-audit.html", label: "المستخدمين وسجل التعديلات", roles: ["owner", "accounting"] },
+  { href: "users-audit.html", label: "المستخدمين", roles: ["owner", "accounting"] },
 ];
 
 export async function initSession({ allowedRoles = [], pageTitle = "" }) {
