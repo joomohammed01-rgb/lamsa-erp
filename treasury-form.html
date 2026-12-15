@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تسجيل حركة مالية — نظام شركة لمسة</title>
+  <link rel="stylesheet" href="./main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="content-container">
+        <div id="txFormMsg" class="alert-box" style="display:none;"></div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">تسجيل حركة مالية</h2>
+            <a href="./treasury.html" class="btn btn-ghost btn-sm">رجوع إلى القائمة</a>
+          </div>
+
+          <form id="treasuryForm">
+            <div class="form-grid">
+              <div class="form-group">
+                <label>الاتجاه *</label>
+                <select id="txDirection" required>
+                  <option value="in">داخل (إيداع)</option>
+                  <option value="out">خارج (مصروف)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label>التصنيف *</label>
+                <select id="txCategory" required>
+                  <option value="vault_deposit">إيداع خزينة</option>
+                  <option value="client_collection">تحصيل عميل</option>
+                  <option value="general_expense">مصروف عام</option>
+                  <option value="employee_advance">سلفة موظف</option>
+                  <option value="supplier_payment">سداد مورد</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label>المبلغ *</label>
+                <input id="txAmount" type="number" step="0.01" min="0.01" required placeholder="0.00" />
+              </div>
+
+              <div class="form-group" id="clientLinkGroup" style="display:none;">
+                <label>أسماء العملاء</label>
+                <select id="txClientId"></select>
+              </div>
+
+              <div class="form-group" id="woLinkGroup" style="display:none;">
+                <label>أوامر الشغل</label>
+                <select id="txWorkOrderId"></select>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-top:14px;">
+              <label>البيان *</label>
+              <textarea id="txDescription" rows="3" required placeholder="اكتب بيان الحركة المالية..."></textarea>
+            </div>
+
+            <div class="form-group" style="margin-top:14px;">
+              <label>أضيف في صورة الفاتورة</label>
+              <input id="txInvoiceFile" type="file" accept="image/*" />
+            </div>
+
+            <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
+              <button id="saveTxBtn" type="submit" class="btn btn-primary">تسجيل الحركة</button>
+              <a href="./treasury.html" class="btn btn-ghost">إلغاء</a>
+            </div>
+          </form>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="./treasury-form.js"></script>
+</body>
+</html>
