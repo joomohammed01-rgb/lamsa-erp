@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>المشاريع — نظام شركة لمسة</title>
-  <link rel="stylesheet" href="assets/css/main.css" />
+  <link rel="stylesheet" href="./main.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -14,163 +14,16 @@
       <main class="content-container">
         <div id="projMsg" class="alert-box" style="display:none;"></div>
 
-        <!-- 1. قائمة المشاريع -->
-        <div id="projectsListView">
-          <div class="panel">
-            <div class="panel-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-              <h2 class="panel-title">قائمة المشاريع وتجميع الحسابات</h2>
-              <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-                <input id="projSearch" placeholder="بحث بالكود أو العميل..." style="max-width:260px;" />
-                <button id="openCreateProjectBtn" type="button" class="btn btn-primary">+ إنشاء مشروع جديد</button>
-              </div>
-            </div>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>الكود</th>
-                    <th>المشروع / العميل</th>
-                    <th>أوامر الشغل</th>
-                    <th>إجمالي الأوامر</th>
-                    <th>المحصّل</th>
-                    <th>المتبقي (آجل)</th>
-                    <th>تكلفة الخامات</th>
-                    <th>الحالة</th>
-                    <th>إجراءات</th>
-                  </tr>
-                </thead>
-                <tbody id="projectsBody"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        <!-- 2. صفحة كاملة: إنشاء / تعديل مشروع -->
-        <div id="projectFormView" style="display:none;">
-          <div class="panel">
-            <div class="panel-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-              <h2 id="projectFormTitle" class="panel-title">إضافة مشروع جديد</h2>
-              <button id="backToProjectsBtn" type="button" class="btn">رجوع إلى القائمة</button>
-            </div>
-            <form id="createProjectForm" class="form-grid">
-              <div class="form-group">
-                <label>كود المشروع</label>
-                <input id="projCode" class="ltr-code" placeholder="PR 1..." readonly />
-              </div>
-              <div class="form-group">
-                <label>اسم المشروع</label>
-                <input id="projTitle" placeholder="مثال: واجهة وحروف بارزة فرع المعادي" required />
-              </div>
-              <div class="form-group">
-                <label>اسم العميل</label>
-                <input id="projClient" placeholder="اسم العميل أو الشركة" required />
-              </div>
-              <div class="form-group">
-                <label>تليفون العميل</label>
-                <input id="projPhone" class="ltr-code" placeholder="01xxxxxxxxx" />
-              </div>
-              <div class="form-group">
-                <label>حالة المشروع</label>
-                <select id="projStatus">
-                  <option value="active">نشط</option>
-                  <option value="completed">مكتمل</option>
-                  <option value="archived">مؤرشف</option>
-                </select>
-              </div>
-              <div class="form-group" style="grid-column: 1 / -1;">
-                <label>ملاحظات</label>
-                <input id="projNotes" placeholder="أي ملاحظات إضافية" />
-              </div>
-              <div style="display:flex; gap:10px; grid-column: 1 / -1;">
-                <button id="saveProjectBtn" type="submit" class="btn btn-primary">حفظ المشروع</button>
-                <button id="cancelProjectFormBtn" type="button" class="btn">إلغاء</button>
-              </div>
-            </form>
-          </div>
-        </div>
-
-        <!-- 3. صفحة كاملة مستقلة: تفاصيل المشروع والدفعات -->
-        <div id="projectDetailsView" style="display:none;">
-          <div class="panel">
-            <div class="panel-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-              <div>
-                <h2 id="detailsProjectTitle" class="panel-title">تفاصيل المشروع والدفعات</h2>
-                <div id="detailsProjectMeta" class="text-muted"></div>
-              </div>
-              <button id="backFromDetailsBtn" type="button" class="btn">رجوع إلى القائمة</button>
-            </div>
-            <div id="detailsSummaryGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px;"></div>
-          </div>
-
-          <div class="panel">
-            <div class="panel-header">
-              <h3 class="panel-title">إضافة دفعة / موعد استحقاق</h3>
-            </div>
-            <form id="addPaymentForm" class="form-grid">
-              <div class="form-group">
-                <label>المبلغ</label>
-                <input id="payAmount" type="number" step="0.01" min="0.01" placeholder="0.00" required />
-              </div>
-              <div class="form-group">
-                <label>النوع</label>
-                <select id="payType">
-                  <option value="paid">مدفوعة (محصّلة)</option>
-                  <option value="scheduled">مجدولة (استحقاق قادم)</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label>التاريخ</label>
-                <input id="payDueDate" type="date" required />
-              </div>
-              <div class="form-group">
-                <label>ملاحظات</label>
-                <input id="payNotes" placeholder="مثال: دفعة مقدمة" />
-              </div>
-              <div style="grid-column: 1 / -1;">
-                <button id="savePaymentBtn" type="submit" class="btn btn-primary">إضافة الدفعة</button>
-              </div>
-            </form>
-          </div>
-
-          <div class="panel">
-            <div class="panel-header">
-              <h3 class="panel-title">سجل الدفعات</h3>
-            </div>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>التاريخ</th>
-                    <th>النوع</th>
-                    <th>المبلغ</th>
-                    <th>ملاحظات</th>
-                    <th>إجراء</th>
-                  </tr>
-                </thead>
-                <tbody id="projectPaymentsBody"></tbody>
-              </table>
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">المشاريع</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <input id="projSearch" placeholder="بحث..." style="max-width:240px;" />
+              <a id="addProjectBtn" href="./project-form.html" class="btn btn-primary">+ إضافة مشروع</a>
             </div>
           </div>
 
-          <div class="panel">
-            <div class="panel-header">
-              <h3 class="panel-title">أوامر الشغل المرتبطة</h3>
-            </div>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>رقم الأمر</th>
-                    <th>البند</th>
-                    <th>الكمية</th>
-                    <th>الإجمالي</th>
-                    <th>الحالة</th>
-                  </tr>
-                </thead>
-                <tbody id="projectWorkOrdersBody"></tbody>
-              </table>
-            </div>
-          </div>
+          <div id="projectsTableWrap"></div>
         </div>
       </main>
     </div>
