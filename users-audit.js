@@ -72,11 +72,6 @@ function bindEvents() {
   document.getElementById("userForm")?.addEventListener("submit", createEmployeeAccount);
 }
 
-function isRateLimitError(err) {
-  const msg = String(err?.message || "").toLowerCase();
-  return msg.includes("rate limit") || msg.includes("too many requests") || Number(err?.status) === 429;
-}
-
 async function createEmployeeAccount(e) {
   e.preventDefault();
   const btn = document.getElementById("saveEmpBtn");
@@ -128,45 +123,6 @@ async function createEmployeeAccount(e) {
     await loadUsers();
   } catch (err) {
     showMsg(err.message || "حدث خطأ أثناء إضافة الموظف", true);
-  } finally {
-    btn.disabled = false;
-  }
-}
-
-    const profilePayload = {
-      ...(userId ? { id: userId } : {}),
-      full_name: fullName,
-      phone,
-      role,
-      department,
-      permissions,
-      is_active: true,
-    };
-
-    const { data: savedProf, error: profErr } = userId
-      ? await supabase.from("profiles").upsert(profilePayload).select().single()
-      : await supabase.from("profiles").insert(profilePayload).select().single();
-
-    if (profErr) throw profErr;
-
-    await logAudit(ctx.profile, "إنشاء حساب موظف", "profiles", savedProf?.id || phone, {
-      full_name: fullName,
-      phone,
-      department,
-      auth_created: Boolean(userId),
-      rate_limited: hitRateLimit,
-    });
-
-    showMsg(
-      hitRateLimit
-        ? "تم حفظ بيانات الموظف وصلاحياته بنجاح (تم تجاوز حد إرسال الإيميلات مؤقتًا من Supabase)."
-        : "تم إنشاء الحساب وحفظ الصلاحيات بنجاح."
-    );
-    document.getElementById("userForm").reset();
-    document.getElementById("createUserPanel").style.display = "none";
-    await loadUsers();
-  } catch (err) {
-    showMsg(err.message || "حدث خطأ أثناء إنشاء الحساب", true);
   } finally {
     btn.disabled = false;
   }
