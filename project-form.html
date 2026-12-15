@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>إضافة مشروع — نظام شركة لمسة</title>
+  <link rel="stylesheet" href="./main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="content-container">
+        <div id="projFormMsg" class="alert-box" style="display:none;"></div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">إضافة مشروع</h2>
+            <a href="./projects.html" class="btn btn-ghost btn-sm">رجوع إلى القائمة</a>
+          </div>
+
+          <form id="projectForm">
+            <div class="form-grid">
+              <div class="form-group">
+                <label>اسم المشروع</label>
+                <input id="projTitle" required placeholder="اكتب اسم المشروع..." />
+              </div>
+
+              <div class="form-group">
+                <label>العملاء</label>
+                <select id="projClientSelect" required></select>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-top:14px;">
+              <label>ملاحظات</label>
+              <textarea id="projNotes" rows="3" placeholder="ملاحظات المشروع..."></textarea>
+            </div>
+
+            <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
+              <button id="saveProjBtn" type="submit" class="btn btn-primary">حفظ المشروع</button>
+              <a href="./projects.html" class="btn btn-ghost">إلغاء</a>
+            </div>
+          </form>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="./project-form.js"></script>
+</body>
+</html>
