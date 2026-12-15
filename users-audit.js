@@ -88,6 +88,11 @@ async function createEmployeeAccount(e) {
       throw new Error("برجاء إدخال اسم الموظف والرقم وكلمة المرور.");
     }
 
+    const exists = usersList.some((u) => String(u.phone || "").trim() === phone);
+    if (exists) {
+      throw new Error("رقم التليفون مسجل بالفعل لموظف آخر.");
+    }
+
     const role = department === "accounting" ? "accounting" : "technician";
     const userId = (typeof crypto !== "undefined" && crypto.randomUUID)
       ? crypto.randomUUID()
@@ -97,6 +102,7 @@ async function createEmployeeAccount(e) {
       id: userId,
       full_name: fullName,
       phone,
+      password,
       role,
       department,
       permissions,
@@ -117,7 +123,7 @@ async function createEmployeeAccount(e) {
       department,
     });
 
-    showMsg("تم إضافة الموظف وحفظ صلاحياته بنجاح.");
+    showMsg("تم إضافة الموظف وحفظ صلاحياته بنجاح، ويمكنه تسجيل الدخول الآن.");
     document.getElementById("userForm").reset();
     document.getElementById("createUserPanel").style.display = "none";
     await loadUsers();
