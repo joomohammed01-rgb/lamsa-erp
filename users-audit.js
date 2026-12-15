@@ -2,8 +2,8 @@ import { supabase } from "./config.js";
 import { initSession, logAudit } from "./auth-guard.js";
 import { DEPT_LABELS } from "./formatters.js";
 
-const ctx = await initSession({ allowedRoles: ["owner"], pageTitle: "المستخدمين وسجل التعديلات" });
-let usersList = [], auditList = [];
+const ctx = await initSession({ allowedRoles: ["owner"], pageTitle: "المستخدمين" });
+let usersList = [];
 
 const ROLE_LABELS = {
   owner: "صاحب الشركة",
@@ -23,7 +23,7 @@ const PERM_SECTIONS = [
 if (ctx) {
   renderPermissionsMatrix();
   bindEvents();
-  await loadAll();
+  await loadUsers();
 }
 
 function showMsg(text, isErr = false) {
@@ -145,7 +145,7 @@ async function createEmployeeAccount(e) {
     );
     document.getElementById("userForm").reset();
     document.getElementById("createUserPanel").style.display = "none";
-    await loadAll();
+    await loadUsers();
   } catch (err) {
     showMsg(err.message || "حدث خطأ أثناء إنشاء الحساب", true);
   } finally {
@@ -164,7 +164,7 @@ window.__toggleUserActive = async (userId, currentActive, fullName) => {
     is_active: nextActive,
   });
   showMsg(nextActive ? "تم تفعيل الحساب." : "تم إيقاف الحساب.");
-  await loadAll();
+  await loadUsers();
 };
 
 window.__deleteUserProfile = async (userId, fullName) => {
@@ -179,19 +179,22 @@ window.__deleteUserProfile = async (userId, fullName) => {
 
   await logAudit(ctx.profile, "حذف حساب موظف", "profiles", userId, { full_name: fullName });
   showMsg("تم حذف الموظف.");
-  await loadAll();
+  await loadUsers();
 };
 
-async function loadAll() {
-  const [{ data: prf }, { data: aud }] = await Promise.all([
-    supabase.from("profiles").select("*").order("full_name", { ascending: true }),
-    supabase.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(50),
-  ]);
+async function loadUsers() {
+  const { data: prf, error } = await supabase
+    .from("profiles")
+    .select("*")
+    .order("full_name", { ascending: true });
 
-  usersList = prf || [];
-  auditList = aud || [];
+  if (error) {
+    showMsg(error.message, true);
+    usersList = [];
+  } else {
+    usersList = prf || [];
+  }
   renderUsersTable();
-  renderAuditTable();
 }
 
 function renderUsersTable() {
@@ -235,44 +238,6 @@ function renderUsersTable() {
             <th>القسم</th>
             <th>الحالة</th>
             <th>الإجراءات</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rowsHtml}
-        </tbody>
-      </table>
-    </div>
-  `;
-}
-
-function renderAuditTable() {
-  const wrap = document.getElementById("auditTableWrap");
-  if (!wrap) return;
-
-  const rowsHtml = auditList.length
-    ? auditList.map((a) => `
-        <tr>
-          <td><strong>${a.user_name || a.actor_name || "-"}</strong></td>
-          <td>${a.action || "-"}</td>
-          <td class="ltr-code">${a.entity_type || a.table_name || "-"}</td>
-          <td class="ltr-code">${a.created_at ? new Date(a.created_at).toLocaleString("ar-EG") : "-"}</td>
-        </tr>
-      `).join("")
-    : `
-      <tr>
-        <td colspan="4" style="text-align:center;color:var(--muted);padding:18px;">لا توجد تعديلات مسجلة.</td>
-      </tr>
-    `;
-
-  wrap.innerHTML = `
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>المستخدم</th>
-            <th>الإجراء</th>
-            <th>القسم / الجدول</th>
-            <th>التاريخ</th>
           </tr>
         </thead>
         <tbody>
