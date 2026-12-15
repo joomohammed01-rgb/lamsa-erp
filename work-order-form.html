@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>إنشاء / تعديل أمر شغل — نظام شركة لمسة</title>
+  <link rel="stylesheet" href="./main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="content-container">
+        <div id="woMsg" class="alert-box" style="display:none;"></div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title" id="woFormTitle">إنشاء أمر شغل</h2>
+            <a href="./work-orders.html" class="btn btn-ghost btn-sm">رجوع إلى القائمة</a>
+          </div>
+
+          <form id="woForm">
+            <input type="hidden" id="editingWoId" />
+
+            <div class="form-grid">
+              <div class="form-group">
+                <label>المشروع</label>
+                <select id="woProjectId" required></select>
+              </div>
+
+              <div class="form-group">
+                <label>رقم أمر الشغل (يدوي)</label>
+                <input id="woNumber" placeholder="مثال: 1 أو رقم يدوي" required />
+              </div>
+
+              <div class="form-group">
+                <label>كود أمر الشغل (تلقائي)</label>
+                <input id="woAutoCode" class="ltr-code" readonly disabled style="opacity:0.75;cursor:not-allowed;" />
+              </div>
+
+              <div class="form-group">
+                <label>المنتج / الخامة</label>
+                <select id="woPricingItemId"></select>
+              </div>
+
+              <div class="form-group">
+                <label>اسم البند / التوصيف أو اختيار من الخامات</label>
+                <input id="woItemName" required placeholder="اسم البند / التوصيف..." />
+              </div>
+
+              <div class="form-group">
+                <label>طريقة الحساب</label>
+                <select id="woPricingType">
+                  <option value="piece">بالقطعة</option>
+                  <option value="meter">بالمتر</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label>العدد / الكمية</label>
+                <input id="woQty" type="number" step="0.01" min="0.01" value="1" required />
+              </div>
+
+              <div class="form-group">
+                <label>الطول (متر)</label>
+                <input id="woLength" type="number" step="0.01" min="0" placeholder="الطول" />
+              </div>
+
+              <div class="form-group">
+                <label>العرض (متر)</label>
+                <input id="woWidth" type="number" step="0.01" min="0" placeholder="العرض" />
+              </div>
+
+              <div class="form-group price-only-field">
+                <label>سعر الوحدة / المتر</label>
+                <input id="woUnitPrice" type="number" step="0.01" min="0" value="0" />
+              </div>
+
+              <div class="form-group price-only-field">
+                <label>الإجمالي</label>
+                <input id="woTotalPrice" type="number" step="0.01" readonly style="font-weight:800;color:var(--success);" />
+              </div>
+
+              <div class="form-group">
+                <label>تاريخ التسليم</label>
+                <input id="woDeliveryDate" type="date" />
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-top:14px;">
+              <label>ملاحظات</label>
+              <textarea id="woDescription" rows="3" placeholder="ملاحظات وتفاصيل التنفيذ..."></textarea>
+            </div>
+
+            <div class="form-group" style="margin-top:14px;">
+              <label>إضافة اسكرين شوت (Ctrl+V أو اختيار ملف)</label>
+              <div id="pasteZone" class="paste-box" tabindex="0">
+                <div>اضغط هنا ثم الصق الصورة بـ <span class="ltr-code">Ctrl+V</span> أو اختر ملفات من جهازك:</div>
+                <input id="woFilesInput" type="file" accept="image/*" multiple style="margin-top:8px;max-width:320px;" />
+                <div id="thumbsPreview" class="thumbs-row"></div>
+              </div>
+            </div>
+
+            <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
+              <button id="saveWoBtn" type="submit" class="btn btn-primary">حفظ الأمر</button>
+              <a href="./work-orders.html" class="btn btn-ghost">إلغاء</a>
+            </div>
+          </form>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="./work-order-form.js"></script>
+</body>
+</html>
