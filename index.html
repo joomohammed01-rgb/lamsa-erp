@@ -32,18 +32,46 @@
   <script type="module">
     import { supabase, phoneToAuthEmail } from "./assets/js/config.js";
 
-    // لو المستخدم مسجل دخول بالفعل وجّه حسب دوره
-    const { data: { session } } = await supabase.auth.getSession();
-    if (session) {
-      const { data: prof } = await supabase.from("profiles").select("role").eq("id", session.user.id).single();
-      if (prof) {
-        window.location.href = prof.role === "owner" ? "dashboard.html" : prof.role === "warehouse" ? "inventory.html" : "work-orders.html";
-      }
+    function getTargetPage(role) {
+      if (role === "owner") return "dashboard.html";
+      if (role === "warehouse") return "inventory.html";
+      return "work-orders.html";
+    }
+
+    function showLoginError(text) {
+      msgEl.textContent = text;
+      msgEl.style.display = "block";
+      btn.disabled = false;
+      btn.textContent = "دخول";
     }
 
     const form = document.getElementById("loginForm");
     const msgEl = document.getElementById("loginMsg");
     const btn = document.getElementById("loginBtn");
+
+    // لو فيه جلسة Auth حالية
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) {
+      const { data: prof } = await supabase
+        .from("profiles")
+        .select("role, is_active")
+        .eq("id", session.user.id)
+        .single();
+      if (prof && prof.is_active !== false) {
+        window.location.href = getTargetPage(prof.role);
+      }
+    } else {
+      // لو فيه جلسة محلية محفوظة لموظف مضاف من لوحة المستخدمين
+      const localProfRaw = localStorage.getItem("lamsa_local_profile");
+      if (localProfRaw) {
+        try {
+          const localProf = JSON.parse(localProfRaw);
+          if (localProf && localProf.id && localProf.is_active !== false) {
+            window.location.href = getTargetPage(localProf.role);
+          }
+        } catch (_) {}
+      }
+    }
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -55,33 +83,46 @@
       const password = document.getElementById("passwordInput").value;
       const email = phoneToAuthEmail(phone);
 
+      // 1) محاولة الدخول عبر Supabase Auth أولاً
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) {
-        msgEl.textContent = "بيانات الدخول غير صحيحة، تأكد من رقم التليفون وكلمة المرور.";
-        msgEl.style.display = "block";
-        btn.disabled = false;
-        btn.textContent = "دخول";
+      if (!error && data?.user) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", data.user.id)
+          .single();
+
+        if (!profile || profile.is_active === false) {
+          await supabase.auth.signOut();
+          return showLoginError("هذا الحساب موقوف حاليًا.");
+        }
+
+        localStorage.removeItem("lamsa_local_profile");
+        window.location.href = getTargetPage(profile.role);
         return;
       }
 
-      const { data: profile } = await supabase
+      // 2) لو مش موجود في Auth، نتحقق مباشرة من جدول profiles للموظفين المضافين من النظام
+      const { data: profilesList, error: profErr } = await supabase
         .from("profiles")
-        .select("role, is_active")
-        .eq("id", data.user.id)
-        .single();
+        .select("*")
+        .eq("phone", phone)
+        .limit(5);
 
-      if (!profile || !profile.is_active) {
-        await supabase.auth.signOut();
-        msgEl.textContent = "هذا الحساب موقوف حاليًا.";
-        msgEl.style.display = "block";
-        btn.disabled = false;
-        btn.textContent = "دخول";
-        return;
+      const matchedProfile = !profErr && Array.isArray(profilesList)
+        ? profilesList.find((p) => String(p.password || "") === password)
+        : null;
+
+      if (!matchedProfile) {
+        return showLoginError("بيانات الدخول غير صحيحة، تأكد من رقم التليفون وكلمة المرور.");
       }
 
-      if (profile.role === "owner") window.location.href = "dashboard.html";
-      else if (profile.role === "warehouse") window.location.href = "inventory.html";
-      else window.location.href = "work-orders.html";
+      if (matchedProfile.is_active === false) {
+        return showLoginError("هذا الحساب موقوف حاليًا.");
+      }
+
+      localStorage.setItem("lamsa_local_profile", JSON.stringify(matchedProfile));
+      window.location.href = getTargetPage(matchedProfile.role);
     });
   </script>
 </body>
