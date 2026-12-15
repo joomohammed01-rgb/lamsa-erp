@@ -93,26 +93,45 @@ async function createEmployeeAccount(e) {
       throw new Error("برجاء إدخال اسم الموظف والرقم وكلمة المرور.");
     }
 
-    const cleanDigits = phone.replace(/\D+/g, "") || Date.now().toString();
-    const synthEmail = `${cleanDigits}@lamsa.internal`;
     const role = department === "accounting" ? "accounting" : "technician";
+    const userId = (typeof crypto !== "undefined" && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
 
-    let userId = null;
-    let hitRateLimit = false;
+    const profilePayload = {
+      id: userId,
+      full_name: fullName,
+      phone,
+      role,
+      department,
+      permissions,
+      is_active: true,
+    };
 
-    const { data: authData, error: authErr } = await supabase.auth.signUp({
-      email: synthEmail,
-      password,
-      options: { data: { full_name: fullName, phone, role, department } },
+    const { data: savedProf, error: profErr } = await supabase
+      .from("profiles")
+      .insert(profilePayload)
+      .select()
+      .single();
+
+    if (profErr) throw profErr;
+
+    await logAudit(ctx.profile, "إضافة موظف", "profiles", savedProf?.id || userId, {
+      full_name: fullName,
+      phone,
+      department,
     });
 
-    if (!authErr && authData?.user?.id) {
-      userId = authData.user.id;
-    } else if (authErr && isRateLimitError(authErr)) {
-      hitRateLimit = true;
-    } else if (authErr) {
-      throw authErr;
-    }
+    showMsg("تم إضافة الموظف وحفظ صلاحياته بنجاح.");
+    document.getElementById("userForm").reset();
+    document.getElementById("createUserPanel").style.display = "none";
+    await loadUsers();
+  } catch (err) {
+    showMsg(err.message || "حدث خطأ أثناء إضافة الموظف", true);
+  } finally {
+    btn.disabled = false;
+  }
+}
 
     const profilePayload = {
       ...(userId ? { id: userId } : {}),
