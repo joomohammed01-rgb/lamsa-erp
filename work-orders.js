@@ -1,11 +1,9 @@
 import { supabase } from "./config.js";
 import { initSession, logAudit } from "./auth-guard.js";
-import { formatMoney } from "./formatters.js";
 
 const ctx = await initSession({ allowedRoles: ["owner", "accounting", "technician"], pageTitle: "أوامر الشغل" });
 let projects = [], workOrders = [];
 
-const canSeePrices = ctx && (ctx.profile.role === "owner" || ctx.profile.role === "accounting");
 const canManageWo = ctx && (ctx.profile.role === "owner" || ctx.profile.role === "accounting");
 
 if (ctx) {
@@ -68,10 +66,33 @@ function renderTable() {
   const wrap = document.getElementById("workOrdersTableWrap");
   if (!wrap) return;
 
-  if (!filtered.length) {
-    wrap.innerHTML = `<p style="color:var(--muted);">لا توجد أوامر شغل.</p>`;
-    return;
-  }
+  const rowsHtml = filtered.length
+    ? filtered.map((w) => {
+        const p = projMap[w.project_id];
+        return `
+          <tr>
+            <td class="ltr-code"><strong>${w.wo_number || "-"}</strong></td>
+            <td>${w.item_name || "-"}</td>
+            <td>${p ? p.title : "-"}</td>
+            <td>${p ? (p.client_name || "-") : "-"}</td>
+            <td>
+              <a class="btn btn-info btn-sm" href="./work-order-tasks.html?id=${w.id}">المهام</a>
+            </td>
+            <td>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${canManageWo ? `<a class="btn btn-ghost btn-sm" href="./work-order-form.html?id=${w.id}">تعديل</a>` : ""}
+                ${canManageWo ? `<button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteWO('${w.id}', '${w.wo_number || ""}')">حذف</button>` : ""}
+                <a class="btn btn-primary btn-sm" href="./work-order-print.html?id=${w.id}">طباعة A4</a>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("")
+    : `
+      <tr>
+        <td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">لا توجد أوامر شغل مسجلة.</td>
+      </tr>
+    `;
 
   wrap.innerHTML = `
     <div class="table-wrap">
@@ -82,34 +103,12 @@ function renderTable() {
             <th>أمر الشغل</th>
             <th>المشروع</th>
             <th>العميل</th>
-            ${canSeePrices ? `<th>الإجمالي</th>` : ""}
             <th>المهام</th>
             <th>الإجراءات</th>
           </tr>
         </thead>
         <tbody>
-          ${filtered.map((w) => {
-            const p = projMap[w.project_id];
-            return `
-              <tr>
-                <td class="ltr-code"><strong>${w.wo_number || "-"}</strong></td>
-                <td>${w.item_name || "-"}</td>
-                <td>${p ? p.title : "-"}</td>
-                <td>${p ? (p.client_name || "-") : "-"}</td>
-                ${canSeePrices ? `<td style="font-weight:700;color:var(--success);">${formatMoney(w.total_price)}</td>` : ""}
-                <td>
-                  <a class="btn btn-info btn-sm" href="./work-order-tasks.html?id=${w.id}">المهام</a>
-                </td>
-                <td>
-                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    ${canManageWo ? `<a class="btn btn-ghost btn-sm" href="./work-order-form.html?id=${w.id}">تعديل</a>` : ""}
-                    ${canManageWo ? `<button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteWO('${w.id}', '${w.wo_number || ""}')">حذف</button>` : ""}
-                    <a class="btn btn-primary btn-sm" href="./work-order-print.html?id=${w.id}">طباعة A4</a>
-                  </div>
-                </td>
-              </tr>
-            `;
-          }).join("")}
+          ${rowsHtml}
         </tbody>
       </table>
     </div>
