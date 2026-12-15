@@ -1,114 +1,109 @@
 import { supabase } from "./config.js";
 import { initSession, logAudit } from "./auth-guard.js";
-import { formatMoney, formatNum } from "./formatters.js";
+import { formatMoney } from "./formatters.js";
 
-const ctx = await initSession({
-  allowedRoles: ["owner", "accounting", "warehouse", "technician"],
-  pageTitle: "المخزن",
-});
+const ctx = await initSession({ allowedRoles: ["owner", "accounting", "technician"], pageTitle: "المخزن" });
+let items = [];
 
-let items = [], wos = [];
+const canSeePrices = ctx && (ctx.profile.role === "owner" || ctx.profile.role === "accounting");
+const canManage = ctx && (ctx.profile.role === "owner" || ctx.profile.role === "accounting");
 
 if (ctx) {
-  if (ctx.profile.role === "technician") {
-    document.getElementById("invAddItemPanel").style.display = "none";
+  if (!canManage) {
+    document.getElementById("addItemBtn")?.style.setProperty("display", "none");
   }
-  bindInv();
-  await loadInv();
+  document.getElementById("invSearch")?.addEventListener("input", renderTable);
+  await loadInventory();
 }
 
-function showMsg(txt, err = false) {
+function showMsg(text, isErr = false) {
   const el = document.getElementById("invMsg");
-  el.textContent = txt;
-  el.className = `alert-box ${err ? "alert-error" : "alert-ok"}`;
+  if (!el) return;
+  el.textContent = text;
+  el.className = `alert-box ${isErr ? "alert-error" : "alert-ok"}`;
   el.style.display = "block";
 }
 
-function bindInv() {
-  document.getElementById("addInvItemForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const row = {
-      name: document.getElementById("invName").value.trim(),
-      unit: document.getElementById("invUnit").value.trim(),
-      stock_qty: Number(document.getElementById("invQty").value),
-      min_stock_qty: Number(document.getElementById("invMin").value),
-      avg_unit_cost: Number(document.getElementById("invCost").value),
-    };
-    const { data, error } = await supabase.from("inventory_items").insert(row).select().single();
-    if (error) return showMsg(error.message, true);
-    await logAudit(ctx.profile, "إضافة خامة للمخزن", "inventory_items", data.id, row);
-    e.target.reset();
-    showMsg("تم إضافة الصنف للمخزن.");
-    await loadInv();
-  });
-
-  document.getElementById("issueMatForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const itemId = document.getElementById("issueItemId").value;
-    const qty = Number(document.getElementById("issueQty").value);
-    const woId = document.getElementById("issueWoId").value;
-    const notes = document.getElementById("issueNotes").value.trim();
-
-    const item = items.find((x) => x.id === itemId);
-    const wo = wos.find((x) => x.id === woId);
-    if (!item || !wo) return;
-
-    if (Number(item.stock_qty) < qty) {
-      return showMsg(`الرصيد المتاح (${item.stock_qty}) أقل من الكمية المطلوبة (${qty})`, true);
-    }
-
-    const totalCost = Number((qty * Number(item.avg_unit_cost || 0)).toFixed(2));
-    await supabase.from("inventory_movements").insert({
-      item_id: itemId,
-      movement_type: "out",
-      qty,
-      unit_cost: item.avg_unit_cost,
-      total_cost: totalCost,
-      work_order_id: woId,
-      project_id: wo.project_id,
-      notes,
-      created_by: ctx.profile.id,
-    });
-
-    await supabase.from("inventory_items").update({
-      stock_qty: Number(item.stock_qty) - qty,
-      updated_at: new Date().toISOString(),
-    }).eq("id", itemId);
-
-    await logAudit(ctx.profile, "صرف خامة على أمر شغل", "inventory_movements", woId, {
-      item: item.name,
-      qty,
-      totalCost,
-      wo_number: wo.wo_number,
-    });
-
-    e.target.reset();
-    showMsg("تم صرف الخامة وتحديث رصيد المخزن.");
-    await loadInv();
-  });
+async function loadInventory() {
+  const { data, error } = await supabase.from("inventory_items").select("*").order("name", { ascending: true });
+  if (error) {
+    showMsg(error.message, true);
+    items = [];
+  } else {
+    items = data || [];
+  }
+  renderTable();
 }
 
-async function loadInv() {
-  const [{ data: inv }, { data: orders }] = await Promise.all([
-    supabase.from("inventory_items").select("*").order("name"),
-    supabase.from("work_orders").select("id, wo_number, item_name, project_id").order("created_at", { ascending: false }),
-  ]);
-  items = inv || [];
-  wos = orders || [];
+window.__deleteInvItem = async (id, name) => {
+  if (!canManage) return showMsg("ليس لديك صلاحية حذف الصنف.", true);
+  if (!confirm(`هل أنت متأكد من حذف الصنف (${name})؟`)) return;
+  const { error } = await supabase.from("inventory_items").delete().eq("id", id);
+  if (error) return showMsg(error.message, true);
 
-  document.getElementById("issueItemId").innerHTML = items.map((i) => `<option value="${i.id}">${i.name} (متاح: ${i.stock_qty})</option>`).join("");
-  document.getElementById("issueWoId").innerHTML = wos.map((w) => `<option value="${w.id}" class="ltr-code">${w.wo_number} — ${w.item_name}</option>`).join("");
+  await logAudit(ctx.profile, "حذف صنف من المخزن", "inventory_items", id, { name });
+  showMsg("تم حذف الصنف بنجاح.");
+  await loadInventory();
+};
 
-  document.getElementById("invBody").innerHTML = items.map((i) => {
-    const isLow = Number(i.stock_qty) <= Number(i.min_stock_qty);
-    return `
+function renderTable() {
+  const q = (document.getElementById("invSearch")?.value || "").trim().toLowerCase();
+  const filtered = items.filter((it) => {
+    const name = String(it.name || "").toLowerCase();
+    const unit = String(it.unit || "").toLowerCase();
+    return !q || name.includes(q) || unit.includes(q);
+  });
+
+  const wrap = document.getElementById("inventoryTableWrap");
+  if (!wrap) return;
+
+  const colCount = canSeePrices ? 6 : 5;
+  const rowsHtml = filtered.length
+    ? filtered.map((it) => {
+        const qty = Number(it.quantity || 0);
+        const minQty = Number(it.min_quantity || 0);
+        const isLow = qty <= minQty;
+        const unitCost = Number(it.unit_cost || 0);
+        return `
+          <tr>
+            <td><strong>${it.name || "-"}</strong></td>
+            <td>${it.unit || "-"}</td>
+            <td><span class="badge ${isLow ? "badge-danger" : "badge-success"}">${qty}</span></td>
+            <td>${minQty}</td>
+            ${canSeePrices ? `<td style="font-weight:700;">${formatMoney(unitCost)}</td>` : ""}
+            <td>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <a class="btn btn-secondary btn-sm" href="./inventory-issue.html?item_id=${it.id}">صرف</a>
+                ${canManage ? `<a class="btn btn-ghost btn-sm" href="./inventory-add.html?id=${it.id}">تعديل</a>` : ""}
+                ${canManage ? `<button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteInvItem('${it.id}', '${it.name || ""}')">حذف</button>` : ""}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("")
+    : `
       <tr>
-        <td style="font-weight:700;">${i.name}</td>
-        <td>${formatNum(i.stock_qty)} ${i.unit}</td>
-        <td>${formatNum(i.min_stock_qty)}</td>
-        <td>${formatMoney(i.avg_unit_cost)}</td>
-        <td><span class="badge ${isLow ? "badge-danger" : "badge-success"}">${isLow ? "قارب على النفاذ" : "متوفر"}</span></td>
+        <td colspan="${colCount}" style="text-align:center;color:var(--muted);padding:18px;">لا توجد أصناف مسجلة في المخزن.</td>
       </tr>
     `;
-  }).join("") || `<tr><td colspan="5" style="color:var(--muted);">المخزن فارغ.</td></tr>`;
+
+  wrap.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>الخامة</th>
+            <th>الوحدة</th>
+            <th>الرصيد الحالي</th>
+            <th>الحد الأدنى</th>
+            ${canSeePrices ? `<th>التكلفة</th>` : ""}
+            <th>الإجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml}
+        </tbody>
+      </table>
+    </div>
+  `;
 }
