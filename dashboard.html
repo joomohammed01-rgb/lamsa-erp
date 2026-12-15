@@ -4,18 +4,68 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>الرئيسية — نظام شركة لمسة</title>
-  <link rel="stylesheet" href="assets/css/main.css" />
+  <link rel="stylesheet" href="./main.css" />
 </head>
 <body>
   <div class="app-shell">
     <aside id="sidebar" class="sidebar"></aside>
     <div class="main-area">
       <header id="topbar" class="topbar"></header>
-      <main class="content-container" id="dashboardRoot">
-        <p style="color:var(--muted);">جاري تحميل مؤشرات الشركة...</p>
+      <main class="content-container">
+        <div id="dashMsg" class="alert-box" style="display:none;"></div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">الرئيسية</h2>
+          </div>
+
+          <!-- الصف الأول: عدد العملاء - عدد المشاريع - عدد أوامر الشغل -->
+          <div class="form-grid" style="margin-bottom:14px;">
+            <div class="panel" style="margin:0;background:var(--bg);">
+              <div style="color:var(--muted);font-size:0.9rem;">عدد العملاء</div>
+              <div id="statClientsCount" style="font-size:1.5rem;font-weight:800;margin-top:6px;">0</div>
+            </div>
+            <div class="panel" style="margin:0;background:var(--bg);">
+              <div style="color:var(--muted);font-size:0.9rem;">عدد المشاريع</div>
+              <div id="statProjectsCount" style="font-size:1.5rem;font-weight:800;margin-top:6px;">0</div>
+            </div>
+            <div class="panel" style="margin:0;background:var(--bg);">
+              <div style="color:var(--muted);font-size:0.9rem;">عدد أوامر الشغل</div>
+              <div id="statWorkOrdersCount" style="font-size:1.5rem;font-weight:800;margin-top:6px;">0</div>
+            </div>
+          </div>
+
+          <!-- الصف الثاني: الخزنة - أجل الشركة لينا - اللي على الشركة -->
+          <div class="form-grid" style="margin-bottom:14px;">
+            <div class="panel" style="margin:0;background:var(--bg);">
+              <div style="color:var(--muted);font-size:0.9rem;">الخزنة</div>
+              <div id="statTreasuryBalance" style="font-size:1.4rem;font-weight:800;color:var(--success);margin-top:6px;">0.00</div>
+            </div>
+            <div class="panel" style="margin:0;background:var(--bg);">
+              <div style="color:var(--muted);font-size:0.9rem;">أجل الشركة لينا</div>
+              <div id="statReceivables" style="font-size:1.4rem;font-weight:800;color:var(--warning);margin-top:6px;">0.00</div>
+            </div>
+            <div class="panel" style="margin:0;background:var(--bg);">
+              <div style="color:var(--muted);font-size:0.9rem;">اللي على الشركة</div>
+              <div id="statPayables" style="font-size:1.4rem;font-weight:800;color:var(--danger, #dc2626);margin-top:6px;">0.00</div>
+            </div>
+          </div>
+
+          <!-- الصف الثالث: الصافي اللحظي - مواعيد التحصيل المستحقة -->
+          <div class="form-grid">
+            <div class="panel" style="margin:0;background:var(--bg);">
+              <div style="color:var(--muted);font-size:0.9rem;">الصافي اللحظي</div>
+              <div id="statInstantNet" style="font-size:1.4rem;font-weight:800;margin-top:6px;">0.00</div>
+            </div>
+            <div class="panel" style="margin:0;background:var(--bg);">
+              <div style="color:var(--muted);font-size:0.9rem;">مواعيد التحصيل المستحقة</div>
+              <div id="statDueCollectionsWrap" style="margin-top:8px;"></div>
+            </div>
+          </div>
+        </div>
       </main>
     </div>
   </div>
-  <script type="module" src="assets/js/dashboard.js"></script>
+  <script type="module" src="./dashboard.js"></script>
 </body>
 </html>
