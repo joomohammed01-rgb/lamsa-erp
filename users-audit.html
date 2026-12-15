@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>المستخدمين وسجل التعديلات — نظام شركة لمسة</title>
-  <link rel="stylesheet" href="assets/css/main.css" />
+  <link rel="stylesheet" href="./main.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -14,57 +14,77 @@
       <main class="content-container">
         <div id="uaMsg" class="alert-box" style="display:none;"></div>
 
-        <div id="createEmpPanel" class="panel" style="display:none;">
-          <h2 class="panel-title" style="margin-bottom:14px;">إنشاء حساب موظف / فني جديد</h2>
-          <form id="createEmpForm" class="form-grid">
-            <div class="form-group"><label>اسم الموظف</label><input id="empName" required /></div>
-            <div class="form-group"><label>رقم التليفون</label><input id="empPhone" class="ltr-code" placeholder="01xxxxxxxxx" required /></div>
-            <div class="form-group"><label>كلمة المرور</label><input id="empPass" type="text" required /></div>
-            <div class="form-group">
-              <label>الصلاحية / الدور</label>
-              <select id="empRole">
-                <option value="technician">فني / مهندس</option>
-                <option value="warehouse">مخزن</option>
-                <option value="accounting">إدارة / حسابات</option>
-                <option value="owner">صاحب الشركة</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>قسم الفني (إن وجد)</label>
-              <select id="empDept">
-                <option value="general">عام</option>
-                <option value="cutting">تجهيز / تقطيع</option>
-                <option value="welding">لحام</option>
-                <option value="painting">دهان / تشطيب</option>
-                <option value="finishing">فينش وتجميع</option>
-              </select>
-            </div>
-            <div style="display:flex;align-items:flex-end;"><button id="createEmpBtn" type="submit" class="btn btn-success">موافق</button></div>
-          </form>
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">المستخدمين</h2>
+            <button id="toggleCreateUserBtn" type="button" class="btn btn-primary">+ إنشاء حساب</button>
+          </div>
+
+          <div id="createUserPanel" style="display:none;margin-bottom:18px;padding-top:12px;border-top:1px solid var(--border);">
+            <form id="userForm">
+              <div class="form-grid">
+                <div class="form-group">
+                  <label>اسم الموظف *</label>
+                  <input id="empName" required placeholder="اسم الموظف..." />
+                </div>
+                <div class="form-group">
+                  <label>الرقم *</label>
+                  <input id="empPhone" class="ltr-code" required placeholder="رقم التليفون..." />
+                </div>
+                <div class="form-group">
+                  <label>كلمة المرور *</label>
+                  <input id="empPassword" type="password" minlength="6" required placeholder="كلمة المرور..." />
+                </div>
+                <div class="form-group">
+                  <label>القسم *</label>
+                  <select id="empDept" required>
+                    <option value="general">عام</option>
+                    <option value="cutting">تجهيز / تقطيع</option>
+                    <option value="welding">لحام</option>
+                    <option value="painting">دهان / تشطيب</option>
+                    <option value="finishing">فينش وتجميع</option>
+                    <option value="ready">جاهز للتسليم</option>
+                    <option value="accounting">محاسبة</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-top:14px;">
+                <label style="margin-bottom:8px;">الصلاحيات</label>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>القسم / الصفحة</th>
+                        <th>عرض</th>
+                        <th>تعديل</th>
+                        <th>حذف</th>
+                      </tr>
+                    </thead>
+                    <tbody id="permsMatrixBody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
+                <button id="saveEmpBtn" type="submit" class="btn btn-primary">إضافة موظف</button>
+                <button id="cancelCreateUserBtn" type="button" class="btn btn-ghost">إلغاء</button>
+              </div>
+            </form>
+          </div>
+
+          <div id="usersTableWrap"></div>
         </div>
 
-        <div class="panel">
-          <h2 class="panel-title" style="margin-bottom:14px;">قائمة المستخدمين</h2>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>الاسم</th><th>رقم التليفون</th><th>الدور</th><th>القسم</th><th>الحالة</th></tr></thead>
-              <tbody id="usersBody"></tbody>
-            </table>
+        <div class="panel" style="margin-top:16px;">
+          <div class="panel-header">
+            <h2 class="panel-title">سجل التعديلات</h2>
           </div>
-        </div>
-
-        <div class="panel">
-          <h2 class="panel-title" style="margin-bottom:14px;">سجل التعديلات والحركات (Audit Log)</h2>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>الوقت</th><th>المستخدم</th><th>الإجراء</th><th>النوع</th><th>التفاصيل</th></tr></thead>
-              <tbody id="auditBody"></tbody>
-            </table>
-          </div>
+          <div id="auditTableWrap"></div>
         </div>
       </main>
     </div>
   </div>
-  <script type="module" src="assets/js/users-audit.js"></script>
+  <script type="module" src="./users-audit.js"></script>
 </body>
 </html>
