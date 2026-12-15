@@ -30,7 +30,15 @@
   </div>
 
   <script type="module">
-    import { supabase, phoneToAuthEmail } from "./assets/js/config.js";
+    import { supabase } from "./assets/js/config.js";
+
+    function normalizePhone(val = "") {
+      const arabicMap = { "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9" };
+      return String(val)
+        .replace(/[٠-٩]/g, (d) => arabicMap[d])
+        .replace(/\s+/g, "")
+        .trim();
+    }
 
     function getTargetPage(role) {
       if (role === "owner") return "dashboard.html";
@@ -49,28 +57,20 @@
     const msgEl = document.getElementById("loginMsg");
     const btn = document.getElementById("loginBtn");
 
-    // لو فيه جلسة Auth حالية
-    const { data: { session } } = await supabase.auth.getSession();
-    if (session) {
-      const { data: prof } = await supabase
-        .from("profiles")
-        .select("role, is_active")
-        .eq("id", session.user.id)
-        .single();
-      if (prof && prof.is_active !== false) {
-        window.location.href = getTargetPage(prof.role);
-      }
-    } else {
-      // لو فيه جلسة محلية محفوظة لموظف مضاف من لوحة المستخدمين
-      const localProfRaw = localStorage.getItem("lamsa_local_profile");
-      if (localProfRaw) {
-        try {
-          const localProf = JSON.parse(localProfRaw);
-          if (localProf && localProf.id && localProf.is_active !== false) {
-            window.location.href = getTargetPage(localProf.role);
-          }
-        } catch (_) {}
-      }
+    // تحويل تلقائي لأي أرقام عربية أثناء الكتابة
+    document.getElementById("phoneInput").addEventListener("input", (e) => {
+      e.target.value = normalizePhone(e.target.value);
+    });
+
+    // لو فيه جلسة محلية محفوظة مسبقًا
+    const localProfRaw = localStorage.getItem("lamsa_local_profile");
+    if (localProfRaw) {
+      try {
+        const localProf = JSON.parse(localProfRaw);
+        if (localProf && localProf.id && localProf.is_active !== false) {
+          window.location.href = getTargetPage(localProf.role);
+        }
+      } catch (_) {}
     }
 
     form.addEventListener("submit", async (e) => {
@@ -79,38 +79,21 @@
       btn.disabled = true;
       btn.textContent = "جاري الدخول...";
 
-      const phone = document.getElementById("phoneInput").value.trim();
-      const password = document.getElementById("passwordInput").value;
-      const email = phoneToAuthEmail(phone);
+      const phone = normalizePhone(document.getElementById("phoneInput").value);
+      const password = document.getElementById("passwordInput").value.trim();
 
-      // 1) محاولة الدخول عبر Supabase Auth أولاً
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-      if (!error && data?.user) {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", data.user.id)
-          .single();
-
-        if (!profile || profile.is_active === false) {
-          await supabase.auth.signOut();
-          return showLoginError("هذا الحساب موقوف حاليًا.");
-        }
-
-        localStorage.removeItem("lamsa_local_profile");
-        window.location.href = getTargetPage(profile.role);
-        return;
-      }
-
-      // 2) لو مش موجود في Auth، نتحقق مباشرة من جدول profiles للموظفين المضافين من النظام
       const { data: profilesList, error: profErr } = await supabase
         .from("profiles")
         .select("*")
         .eq("phone", phone)
         .limit(5);
 
-      const matchedProfile = !profErr && Array.isArray(profilesList)
-        ? profilesList.find((p) => String(p.password || "") === password)
+      if (profErr) {
+        return showLoginError("تعذر الاتصال بقاعدة البيانات: " + profErr.message);
+      }
+
+      const matchedProfile = Array.isArray(profilesList)
+        ? profilesList.find((p) => String(p.password || "").trim() === password)
         : null;
 
       if (!matchedProfile) {
