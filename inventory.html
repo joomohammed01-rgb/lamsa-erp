@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>المخزن — نظام شركة لمسة</title>
-  <link rel="stylesheet" href="assets/css/main.css" />
+  <link rel="stylesheet" href="./main.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -14,41 +14,21 @@
       <main class="content-container">
         <div id="invMsg" class="alert-box" style="display:none;"></div>
 
-        <div id="invAddItemPanel" class="panel">
-          <h2 class="panel-title" style="margin-bottom:14px;">إضافة خامة / صنف للمخزن</h2>
-          <form id="addInvItemForm" class="form-grid">
-            <div class="form-group"><label>اسم الخامة</label><input id="invName" required /></div>
-            <div class="form-group"><label>الوحدة</label><input id="invUnit" value="لوح / متر / قطعة" required /></div>
-            <div class="form-group"><label>رصيد افتتاحي</label><input id="invQty" type="number" step="0.01" min="0" value="0" required /></div>
-            <div class="form-group"><label>الحد الأدنى للتنبيه</label><input id="invMin" type="number" step="0.01" min="0" value="5" required /></div>
-            <div class="form-group"><label>متوسط تكلفة الوحدة</label><input id="invCost" type="number" step="0.01" min="0" value="0" required /></div>
-            <div style="display:flex;align-items:flex-end;"><button type="submit" class="btn btn-primary">حفظ الصنف</button></div>
-          </form>
-        </div>
-
         <div class="panel">
-          <h2 class="panel-title" style="margin-bottom:14px;">صرف خامة على أمر شغل</h2>
-          <form id="issueMatForm" class="form-grid">
-            <div class="form-group"><label>الخامة</label><select id="issueItemId" required></select></div>
-            <div class="form-group"><label>الكمية المنصرفة</label><input id="issueQty" type="number" step="0.01" min="0.01" required /></div>
-            <div class="form-group"><label>أمر الشغل</label><select id="issueWoId" required></select></div>
-            <div class="form-group"><label>ملاحظات</label><input id="issueNotes" /></div>
-            <div style="display:flex;align-items:flex-end;"><button type="submit" class="btn btn-warning">صرف على أمر الشغل</button></div>
-          </form>
-        </div>
-
-        <div class="panel">
-          <h2 class="panel-title" style="margin-bottom:14px;">أرصدة المخزن</h2>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>الخامة</th><th>الرصيد الحالي</th><th>الحد الأدنى</th><th>متوسط التكلفة</th><th>الحالة</th></tr></thead>
-              <tbody id="invBody"></tbody>
-            </table>
+          <div class="panel-header">
+            <h2 class="panel-title">المخزن</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <input id="invSearch" placeholder="بحث..." style="max-width:220px;" />
+              <a id="addItemBtn" href="./inventory-add.html" class="btn btn-primary">+ إضافة صنف</a>
+              <a id="issueItemBtn" href="./inventory-issue.html" class="btn btn-secondary">صرف صنف</a>
+            </div>
           </div>
+
+          <div id="inventoryTableWrap"></div>
         </div>
       </main>
     </div>
   </div>
-  <script type="module" src="assets/js/inventory.js"></script>
+  <script type="module" src="./inventory.js"></script>
 </body>
 </html>
