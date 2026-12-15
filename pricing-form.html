@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>إضافة منتج — نظام شركة لمسة</title>
+  <link rel="stylesheet" href="./main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="content-container">
+        <div id="pricingFormMsg" class="alert-box" style="display:none;"></div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title" id="pricingFormTitle">إضافة منتج</h2>
+            <a href="./pricing.html" class="btn btn-ghost btn-sm">رجوع إلى القائمة الرئيسية</a>
+          </div>
+
+          <form id="pricingForm">
+            <div class="form-grid">
+              <div class="form-group">
+                <label>المنتج *</label>
+                <input id="prodName" required placeholder="اسم المنتج..." />
+              </div>
+
+              <div class="form-group">
+                <label>طريقة الحساب *</label>
+                <select id="prodPricingType">
+                  <option value="piece">بالقطعة</option>
+                  <option value="meter">بالمتر</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label>سعر الوحدة</label>
+                <input id="prodUnitPrice" type="number" step="0.01" min="0" value="0" />
+              </div>
+
+              <div class="form-group">
+                <label>سعر المتر</label>
+                <input id="prodMeterPrice" type="number" step="0.01" min="0" value="0" />
+              </div>
+
+              <div class="form-group">
+                <label>السعر التلقائي المعتمد</label>
+                <input id="prodAutoPrice" type="number" step="0.01" readonly style="font-weight:800;color:var(--success);" />
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-top:14px;">
+              <label>ملاحظات</label>
+              <textarea id="prodNotes" rows="3" placeholder="ملاحظات المنتج..."></textarea>
+            </div>
+
+            <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
+              <button id="saveProdBtn" type="submit" class="btn btn-primary">حفظ المنتج</button>
+              <a href="./pricing.html" class="btn btn-ghost">إلغاء</a>
+            </div>
+          </form>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="./pricing-form.js"></script>
+</body>
+</html>
