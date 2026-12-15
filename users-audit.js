@@ -72,6 +72,11 @@ function bindEvents() {
   document.getElementById("userForm")?.addEventListener("submit", createEmployeeAccount);
 }
 
+function isRateLimitError(err) {
+  const msg = String(err?.message || "").toLowerCase();
+  return msg.includes("rate limit") || msg.includes("too many requests") || Number(err?.status) === 429;
+}
+
 async function createEmployeeAccount(e) {
   e.preventDefault();
   const btn = document.getElementById("saveEmpBtn");
@@ -92,34 +97,52 @@ async function createEmployeeAccount(e) {
     const synthEmail = `${cleanDigits}@lamsa.internal`;
     const role = department === "accounting" ? "accounting" : "technician";
 
+    let userId = null;
+    let hitRateLimit = false;
+
     const { data: authData, error: authErr } = await supabase.auth.signUp({
       email: synthEmail,
       password,
       options: { data: { full_name: fullName, phone, role, department } },
     });
-    if (authErr) throw authErr;
 
-    const userId = authData?.user?.id;
-    if (userId) {
-      const { error: profErr } = await supabase.from("profiles").upsert({
-        id: userId,
-        full_name: fullName,
-        phone,
-        role,
-        department,
-        permissions,
-        is_active: true,
-      });
-      if (profErr) throw profErr;
+    if (!authErr && authData?.user?.id) {
+      userId = authData.user.id;
+    } else if (authErr && isRateLimitError(authErr)) {
+      hitRateLimit = true;
+    } else if (authErr) {
+      throw authErr;
     }
 
-    await logAudit(ctx.profile, "إنشاء حساب موظف", "profiles", userId || phone, {
+    const profilePayload = {
+      ...(userId ? { id: userId } : {}),
+      full_name: fullName,
+      phone,
+      role,
+      department,
+      permissions,
+      is_active: true,
+    };
+
+    const { data: savedProf, error: profErr } = userId
+      ? await supabase.from("profiles").upsert(profilePayload).select().single()
+      : await supabase.from("profiles").insert(profilePayload).select().single();
+
+    if (profErr) throw profErr;
+
+    await logAudit(ctx.profile, "إنشاء حساب موظف", "profiles", savedProf?.id || phone, {
       full_name: fullName,
       phone,
       department,
+      auth_created: Boolean(userId),
+      rate_limited: hitRateLimit,
     });
 
-    showMsg("تم إنشاء الحساب بنجاح.");
+    showMsg(
+      hitRateLimit
+        ? "تم حفظ بيانات الموظف وصلاحياته بنجاح (تم تجاوز حد إرسال الإيميلات مؤقتًا من Supabase)."
+        : "تم إنشاء الحساب وحفظ الصلاحيات بنجاح."
+    );
     document.getElementById("userForm").reset();
     document.getElementById("createUserPanel").style.display = "none";
     await loadAll();
@@ -129,6 +152,35 @@ async function createEmployeeAccount(e) {
     btn.disabled = false;
   }
 }
+
+window.__toggleUserActive = async (userId, currentActive, fullName) => {
+  if (!userId) return;
+  const nextActive = !currentActive;
+  const { error } = await supabase.from("profiles").update({ is_active: nextActive }).eq("id", userId);
+  if (error) return showMsg(error.message, true);
+
+  await logAudit(ctx.profile, nextActive ? "تفعيل حساب موظف" : "إيقاف حساب موظف", "profiles", userId, {
+    full_name: fullName,
+    is_active: nextActive,
+  });
+  showMsg(nextActive ? "تم تفعيل الحساب." : "تم إيقاف الحساب.");
+  await loadAll();
+};
+
+window.__deleteUserProfile = async (userId, fullName) => {
+  if (!userId) return;
+  if (userId === ctx.profile?.id) {
+    return showMsg("لا يمكنك حذف حسابك الحالي.", true);
+  }
+  if (!confirm(`هل أنت متأكد من حذف الموظف (${fullName})؟`)) return;
+
+  const { error } = await supabase.from("profiles").delete().eq("id", userId);
+  if (error) return showMsg(error.message, true);
+
+  await logAudit(ctx.profile, "حذف حساب موظف", "profiles", userId, { full_name: fullName });
+  showMsg("تم حذف الموظف.");
+  await loadAll();
+};
 
 async function loadAll() {
   const [{ data: prf }, { data: aud }] = await Promise.all([
@@ -149,6 +201,7 @@ function renderUsersTable() {
   const rowsHtml = usersList.length
     ? usersList.map((u) => {
         const active = u.is_active !== false;
+        const safeName = String(u.full_name || "").replace(/'/g, "\\'");
         return `
           <tr>
             <td><strong>${u.full_name || "-"}</strong></td>
@@ -156,12 +209,18 @@ function renderUsersTable() {
             <td>${ROLE_LABELS[u.role] || u.role || "-"}</td>
             <td>${DEPT_LABELS[u.department] || u.department || "-"}</td>
             <td><span class="badge ${active ? "badge-success" : "badge-muted"}">${active ? "نشط" : "متوقف"}</span></td>
+            <td>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-ghost btn-sm" onclick="window.__toggleUserActive('${u.id}', ${active}, '${safeName}')">${active ? "إيقاف" : "تفعيل"}</button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteUserProfile('${u.id}', '${safeName}')">حذف</button>
+              </div>
+            </td>
           </tr>
         `;
       }).join("")
     : `
       <tr>
-        <td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">لا يوجد مستخدمون مسجلون.</td>
+        <td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">لا يوجد مستخدمون مسجلون.</td>
       </tr>
     `;
 
@@ -175,6 +234,7 @@ function renderUsersTable() {
             <th>الدور</th>
             <th>القسم</th>
             <th>الحالة</th>
+            <th>الإجراءات</th>
           </tr>
         </thead>
         <tbody>
