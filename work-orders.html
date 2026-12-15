@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>إضافة / تعديل أمر شغل — نظام شركة لمسة</title>
+  <title>أوامر الشغل — نظام شركة لمسة</title>
   <link rel="stylesheet" href="./main.css" />
 </head>
 <body>
@@ -16,99 +16,18 @@
 
         <div class="panel">
           <div class="panel-header">
-            <h2 class="panel-title" id="woFormTitle">إضافة أمر شغل جديد</h2>
-            <a href="./work-orders.html" class="btn btn-ghost btn-sm">← رجوع لأوامر الشغل</a>
+            <h2 class="panel-title">أوامر الشغل</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <input id="woSearch" placeholder="بحث بالكود أو أمر الشغل أو المشروع أو العميل..." style="max-width:270px;" />
+              <button id="createWoBtn" type="button" class="btn btn-primary">+ إنشاء أمر شغل</button>
+            </div>
           </div>
 
-          <form id="woForm">
-            <input type="hidden" id="editingWoId" />
-            <div class="form-grid">
-              <div class="form-group">
-                <label>المشروع</label>
-                <select id="woProjectId" required></select>
-              </div>
-              <div class="form-group">
-                <label>رقم أمر الشغل</label>
-                <input id="woNumber" class="ltr-code" placeholder="مثال: WO-01" required />
-              </div>
-              <div class="form-group">
-                <label>البند من التسعير</label>
-                <select id="woPricingItemId"></select>
-              </div>
-              <div class="form-group">
-                <label>اسم البند / المنتج</label>
-                <input id="woItemName" required />
-              </div>
-              <div class="form-group">
-                <label>طريقة الحساب</label>
-                <select id="woPricingType">
-                  <option value="piece">بالقطعة</option>
-                  <option value="meter">بالمتر</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label>العدد / الكمية</label>
-                <input id="woQty" type="number" step="0.01" min="0.01" value="1" required />
-              </div>
-              <div class="form-group meter-field" style="display:none;">
-                <label>الطول (متر)</label>
-                <input id="woLength" type="number" step="0.01" min="0" />
-              </div>
-              <div class="form-group meter-field" style="display:none;">
-                <label>العرض (متر)</label>
-                <input id="woWidth" type="number" step="0.01" min="0" />
-              </div>
-              <div class="form-group price-only-field">
-                <label>سعر الوحدة</label>
-                <input id="woUnitPrice" type="number" step="0.01" min="0" value="0" />
-              </div>
-              <div class="form-group price-only-field">
-                <label>الإجمالي التلقائي</label>
-                <input id="woTotalPrice" type="number" step="0.01" readonly style="font-weight:800;color:var(--success);" />
-              </div>
-              <div class="form-group">
-                <label>تاريخ التسليم المطلوب</label>
-                <input id="woDeliveryDate" type="date" />
-              </div>
-              <div class="form-group">
-                <label>حالة أمر الشغل</label>
-                <select id="woStatus">
-                  <option value="new">جديد</option>
-                  <option value="in_progress">قيد التنفيذ</option>
-                  <option value="ready">جاهز</option>
-                  <option value="delivered">تم التسليم</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="form-group" style="margin-top:14px;">
-              <label>التوصيف الكامل وتفاصيل التنفيذ</label>
-              <textarea id="woDescription" rows="3" placeholder="اكتب المقاسات، الخامات، الملاحظات الفنية..."></textarea>
-            </div>
-
-            <div class="form-group" style="margin-top:14px;">
-              <label>الفريق المكلف بأمر الشغل</label>
-              <div id="woAssigneesBox" style="display:flex;flex-wrap:wrap;gap:12px;padding:8px 0;"></div>
-            </div>
-
-            <div class="form-group" style="margin-top:14px;">
-              <label>اسكرين شوت الشغلانة (اختيار ملف أو لصق مباشر بـ Ctrl+V)</label>
-              <div id="pasteZone" class="paste-box" tabindex="0">
-                <div>اضغط هنا ثم الصق الصورة بـ <span class="ltr-code">Ctrl+V</span> أو اختر ملفات من جهازك:</div>
-                <input id="woFilesInput" type="file" accept="image/*" multiple style="margin-top:8px;max-width:320px;" />
-                <div id="thumbsPreview" class="thumbs-row"></div>
-              </div>
-            </div>
-
-            <div style="margin-top:16px;display:flex;gap:10px;">
-              <button id="saveWoBtn" type="submit" class="btn btn-primary">حفظ أمر الشغل</button>
-              <a href="./work-orders.html" class="btn btn-ghost">إلغاء</a>
-            </div>
-          </form>
+          <div id="workOrdersTableWrap"></div>
         </div>
       </main>
     </div>
   </div>
-  <script type="module" src="./work-order-form.js"></script>
+  <script type="module" src="./work-orders.js"></script>
 </body>
 </html>
