@@ -9,7 +9,7 @@ const NAV_ITEMS = [
   { href: "pricing.html", label: " التسعير", roles: ["owner", "accounting"] },
   { href: "inventory.html", label: "المخزن", roles: ["owner", "accounting", "warehouse", "technician"] },
   { href: "treasury.html", label: "الخزنة", roles: ["owner", "accounting"] },
-  { href: "users-audit.html", label: "المستخدمين وسجل التعديلات", roles: ["owner", "accounting"] },
+  { href: "users-audit.html", label: "المستخدمين ", roles: ["owner", "accounting"] },
 ];
 
 export async function initSession({ allowedRoles = [], pageTitle = "" }) {
