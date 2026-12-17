@@ -9,17 +9,11 @@ const ctx = await initSession({
 const profile = ctx?.profile || null;
 const isOwner = profile?.role === "owner";
 
-const params = new URLSearchParams(window.location.search);
-const initialWoId = params.get("wo_id") || "";
-
 let allTasks = [];
 let workOrdersMap = {};
-let profilesList = [];
 let profilesMap = {};
 
 const msgBox = document.getElementById("tasksMsg");
-const filterWoSelect = document.getElementById("filterWoSelect");
-const filterStatusSelect = document.getElementById("filterStatusSelect");
 const tableWrap = document.getElementById("tasksTableWrap");
 
 function showMsg(text, type = "info") {
@@ -37,22 +31,11 @@ if (profile) {
 async function loadMeta() {
   const [{ data: wos = [] }, { data: profs = [] }] = await Promise.all([
     supabase.from("work_orders").select("id, wo_number, item_name").order("created_at", { ascending: false }),
-    supabase.from("profiles").select("id, full_name, role").order("full_name"),
+    supabase.from("profiles").select("id, full_name").order("full_name"),
   ]);
 
   workOrdersMap = Object.fromEntries((wos || []).map((w) => [w.id, w]));
-  profilesList = profs || [];
-  profilesMap = Object.fromEntries(profilesList.map((p) => [p.id, p.full_name]));
-
-  const woOptions = (wos || [])
-    .map((w) => `<option value="${w.id}">${w.wo_number || "أمر شغل"} — ${w.item_name || ""}</option>`)
-    .join("");
-
-  filterWoSelect.innerHTML = `<option value="">كل أوامر الشغل</option>${woOptions}`;
-
-  if (initialWoId) {
-    filterWoSelect.value = initialWoId;
-  }
+  profilesMap = Object.fromEntries((profs || []).map((p) => [p.id, p.full_name]));
 }
 
 async function loadTasks() {
@@ -71,22 +54,12 @@ async function loadTasks() {
 }
 
 function renderTasksTable() {
-  const woFilter = filterWoSelect.value;
-  const statusFilter = filterStatusSelect.value;
-
-  const filtered = allTasks.filter((t) => {
-    if (woFilter && t.work_order_id !== woFilter) return false;
-    if (statusFilter === "done" && !t.is_done) return false;
-    if (statusFilter === "pending" && t.is_done) return false;
-    return true;
-  });
-
-  if (!filtered.length) {
-    tableWrap.innerHTML = `<p style="padding:16px;color:var(--muted);">لا توجد مهام مطابقة.</p>`;
+  if (!allTasks.length) {
+    tableWrap.innerHTML = `<p style="padding:16px;color:var(--muted);">لا توجد مهام مضافة حتى الآن.</p>`;
     return;
   }
 
-  const rowsHtml = filtered
+  const rowsHtml = allTasks
     .map((t) => {
       const wo = t.work_order_id ? workOrdersMap[t.work_order_id] : null;
       const woLabel = wo
@@ -192,6 +165,3 @@ function renderTasksTable() {
     });
   });
 }
-
-filterWoSelect?.addEventListener("change", renderTasksTable);
-filterStatusSelect?.addEventListener("change", renderTasksTable);
