@@ -57,10 +57,19 @@ function renderTable() {
     const p = projMap[w.project_id];
     const codeStr = String(w.wo_number || "").toLowerCase();
     const itemStr = String(w.item_name || "").toLowerCase();
+    const maquetteStr = String(w.maquette_code || "").toLowerCase();
     const projTitle = String(p?.title || "").toLowerCase();
     const projCode = String(p?.code || "").toLowerCase();
     const clientName = String(p?.client_name || "").toLowerCase();
-    return !q || codeStr.includes(q) || itemStr.includes(q) || projTitle.includes(q) || projCode.includes(q) || clientName.includes(q);
+    return (
+      !q ||
+      codeStr.includes(q) ||
+      itemStr.includes(q) ||
+      maquetteStr.includes(q) ||
+      projTitle.includes(q) ||
+      projCode.includes(q) ||
+      clientName.includes(q)
+    );
   });
 
   const wrap = document.getElementById("workOrdersTableWrap");
@@ -73,6 +82,7 @@ function renderTable() {
           <tr>
             <td class="ltr-code"><strong>${w.wo_number || "-"}</strong></td>
             <td>${w.item_name || "-"}</td>
+            <td class="ltr-code">${w.maquette_code || "-"}</td>
             <td>${p ? p.title : "-"}</td>
             <td>${p ? (p.client_name || "-") : "-"}</td>
             <td>
@@ -90,7 +100,7 @@ function renderTable() {
       }).join("")
     : `
       <tr>
-        <td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">لا توجد أوامر شغل مسجلة.</td>
+        <td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">لا توجد أوامر شغل مسجلة.</td>
       </tr>
     `;
 
@@ -101,6 +111,7 @@ function renderTable() {
           <tr>
             <th>الكود</th>
             <th>أمر الشغل</th>
+            <th>الماكت</th>
             <th>المشروع</th>
             <th>العميل</th>
             <th>المهام</th>
