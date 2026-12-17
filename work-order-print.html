@@ -3,20 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>طباعة أمر شغل A4 — شركة لمسة</title>
-  <link rel="stylesheet" href="assets/css/main.css" />
-  <link rel="stylesheet" href="assets/css/print-a4.css" />
+  <title>طباعة أمر شغل A4 — نظام شركة لمسة</title>
+  <link rel="stylesheet" href="./main.css" />
+  <link rel="stylesheet" href="./print-a4.css" />
 </head>
-<body class="print-a4-page">
-  <div class="no-print" style="padding:12px 20px;background:#1e293b;display:flex;gap:10px;justify-content:center;">
-    <button onclick="window.print()" class="btn btn-primary">🖨 طباعة ورقة A4</button>
-    <a href="work-orders.html" class="btn btn-ghost">رجوع لأوامر الشغل</a>
-  </div>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar no-print"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar no-print"></header>
+      <main class="content-container">
+        <div class="no-print" style="margin-bottom:14px;display:flex;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary" onclick="window.print()">🖨 طباعة A4</button>
+          <a href="./work-orders.html" class="btn btn-ghost">رجوع إلى أوامر الشغل</a>
+        </div>
 
-  <div id="printSheet" class="a4-sheet">
-    <p style="text-align:center;">جاري تجهيز ورقة التنفيذ...</p>
+        <div id="printSheet" class="a4-sheet">
+          <p style="text-align:center;color:var(--muted);">جاري تحميل بيانات أمر الشغل...</p>
+        </div>
+      </main>
+    </div>
   </div>
-
-  <script type="module" src="assets/js/print-a4.js"></script>
+  <script type="module" src="./print-a4.js"></script>
 </body>
 </html>
