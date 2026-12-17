@@ -1,8 +1,15 @@
 import { supabase } from "./config.js";
 import { initSession, logAudit } from "./auth-guard.js";
 
-const ctx = await initSession({ allowedRoles: ["owner", "accounting"], pageTitle: "إضافة مشروع" });
-let clientsList = [], existingCodes = [];
+const editId = new URLSearchParams(window.location.search).get("id") || "";
+const isEditMode = Boolean(editId);
+
+const ctx = await initSession({
+  allowedRoles: ["owner", "accounting"],
+  pageTitle: isEditMode ? "تعديل مشروع" : "إضافة مشروع",
+});
+
+let clientsList = [], existingCodes = [], currentProject = null;
 
 if (ctx) {
   await loadFormData();
@@ -30,13 +37,38 @@ function generateNextProjectCode() {
 }
 
 async function loadFormData() {
-  const [{ data: cl }, { data: pr }] = await Promise.all([
+  const [{ data: cl, error: clErr }, { data: pr, error: prErr }] = await Promise.all([
     supabase.from("clients").select("id, name, company_name, client_type").order("name", { ascending: true }),
     supabase.from("projects").select("code"),
   ]);
 
+  if (clErr) showMsg(clErr.message, true);
+  if (!prErr) existingCodes = (pr || []).map((x) => x.code);
   clientsList = cl || [];
-  existingCodes = (pr || []).map((x) => x.code);
+
+  if (isEditMode) {
+    const { data: proj, error: projErr } = await supabase
+      .from("projects")
+      .select("*")
+      .eq("id", editId)
+      .single();
+
+    if (projErr || !proj) {
+      showMsg(projErr?.message || "تعذر العثور على بيانات المشروع.", true);
+      return;
+    }
+
+    currentProject = proj;
+    document.title = `تعديل مشروع: ${proj.title || ""} — نظام شركة لمسة`;
+    const headingEl = document.getElementById("projFormTitle") || document.querySelector(".panel-title");
+    if (headingEl) headingEl.textContent = `تعديل مشروع: ${proj.title || ""}`;
+
+    const saveBtn = document.getElementById("saveProjBtn");
+    if (saveBtn) saveBtn.textContent = "حفظ التعديلات";
+
+    document.getElementById("projTitle").value = proj.title || "";
+    document.getElementById("projNotes").value = proj.notes || "";
+  }
 
   const selectEl = document.getElementById("projClientSelect");
   if (selectEl) {
@@ -46,8 +78,15 @@ async function loadFormData() {
       selectEl.innerHTML =
         `<option value="">-- اختر العميل --</option>` +
         clientsList
-          .map((c) => `<option value="${c.id}" data-name="${c.name || ""}">${c.name}${c.company_name ? ` — ${c.company_name}` : ""}</option>`)
+          .map(
+            (c) =>
+              `<option value="${c.id}" data-name="${c.name || ""}">${c.name}${c.company_name ? ` — ${c.company_name}` : ""}</option>`
+          )
           .join("");
+    }
+
+    if (currentProject?.client_id) {
+      selectEl.value = currentProject.client_id;
     }
   }
 }
@@ -66,21 +105,44 @@ async function saveProject(e) {
     const selectedClient = clientsList.find((c) => c.id === clientId);
     if (!selectedClient) throw new Error("برجاء اختيار العميل.");
 
-    const autoCode = generateNextProjectCode();
-    const payload = {
-      code: autoCode,
-      title,
-      client_id: selectedClient.id,
-      client_name: selectedClient.name,
-      notes: notes || null,
-      status: "active",
-      created_by: ctx.profile.id,
-    };
+    if (isEditMode) {
+      const payload = {
+        title,
+        client_id: selectedClient.id,
+        client_name: selectedClient.name,
+        notes: notes || null,
+        updated_at: new Date().toISOString(),
+      };
 
-    const { data, error } = await supabase.from("projects").insert(payload).select().single();
-    if (error) throw error;
+      const { error } = await supabase.from("projects").update(payload).eq("id", editId);
+      if (error) throw error;
 
-    await logAudit(ctx.profile, "إضافة مشروع", "projects", data.id, { code: autoCode, title, client_name: selectedClient.name });
+      await logAudit(ctx.profile, "تعديل مشروع", "projects", editId, {
+        title,
+        client_name: selectedClient.name,
+      });
+    } else {
+      const autoCode = generateNextProjectCode();
+      const payload = {
+        code: autoCode,
+        title,
+        client_id: selectedClient.id,
+        client_name: selectedClient.name,
+        notes: notes || null,
+        status: "active",
+        created_by: ctx.profile.id,
+      };
+
+      const { data, error } = await supabase.from("projects").insert(payload).select().single();
+      if (error) throw error;
+
+      await logAudit(ctx.profile, "إضافة مشروع", "projects", data.id, {
+        code: autoCode,
+        title,
+        client_name: selectedClient.name,
+      });
+    }
+
     window.location.href = "./projects.html";
   } catch (err) {
     showMsg(err.message || "حدث خطأ أثناء حفظ المشروع", true);
