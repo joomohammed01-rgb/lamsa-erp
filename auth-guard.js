@@ -32,6 +32,7 @@ const DEPT_LABELS = {
 const NAV_ITEMS = [
   { href: "dashboard.html", label: "الرئيسية (المالية)", roles: ["owner"] },
   { href: "clients.html", label: "العملاء", roles: ["owner", "accounting"] },
+  { href: "tasks.html", label: "المهام", roles: ["owner", "accounting", "technician", "warehouse"] },
   { href: "projects.html", label: "المشاريع", roles: ["owner", "accounting"] },
   { href: "work-orders.html", label: "أوامر الشغل", roles: ["owner", "accounting", "technician"] },
   { href: "pricing.html", label: "كتالوج التسعير", roles: ["owner", "accounting"] },
