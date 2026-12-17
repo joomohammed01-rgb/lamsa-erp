@@ -25,7 +25,7 @@ function recalcAutoPrice() {
   const meterPrice = Number(document.getElementById("prodMeterPrice")?.value || 0);
 
   let effectivePrice = 0;
-  if (pricingType === "meter") {
+  if (pricingType === "meter" || pricingType === "letters_50cm") {
     effectivePrice = meterPrice > 0 ? meterPrice : unitPrice;
   } else {
     effectivePrice = unitPrice > 0 ? unitPrice : meterPrice;
@@ -70,11 +70,12 @@ async function saveProduct(e) {
 
     if (!name) throw new Error("برجاء إدخال اسم المنتج.");
 
+    const isMeterBased = pricingType === "meter" || pricingType === "letters_50cm";
     const payload = {
       name,
       pricing_type: pricingType,
       unit_price: autoPrice,
-      meter_price: pricingType === "meter" ? (meterPrice || autoPrice) : meterPrice,
+      meter_price: isMeterBased ? (meterPrice || autoPrice) : meterPrice,
       notes: notes || null,
       is_active: true,
     };
