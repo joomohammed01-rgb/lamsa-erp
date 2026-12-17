@@ -138,7 +138,8 @@ async function saveOrder(e) {
 
     const payload = {
       project_id: document.getElementById("woProjectId").value,
-      wo_number: manualNum || autoCode,
+      wo_number: autoCode,
+      maquette_code: manualNum || null,
       pricing_item_id: document.getElementById("woPricingItemId").value || null,
       item_name: document.getElementById("woItemName").value.trim(),
       pricing_type: pType,
@@ -180,6 +181,7 @@ async function saveOrder(e) {
 
     await logAudit(ctx.profile, editId ? "تعديل أمر شغل" : "إنشاء أمر شغل", "work_orders", woId, {
       wo_number: payload.wo_number,
+      maquette_code: payload.maquette_code,
       item_name: payload.item_name,
     });
 
@@ -211,10 +213,11 @@ async function loadData() {
   if (editId) {
     const { data: wo } = await supabase.from("work_orders").select("*").eq("id", editId).single();
     if (wo) {
-      document.getElementById("woFormTitle").textContent = `تعديل أمر الشغل: ${wo.wo_number}`;
+      const resolvedCode = wo.wo_number || generateAutoCode();
+      document.getElementById("woFormTitle").textContent = `تعديل أمر الشغل: ${resolvedCode}`;
       document.getElementById("editingWoId").value = wo.id;
-      document.getElementById("woAutoCode").value = wo.wo_number;
-      document.getElementById("woNumber").value = wo.wo_number;
+      document.getElementById("woAutoCode").value = resolvedCode;
+      document.getElementById("woNumber").value = wo.maquette_code || "";
       document.getElementById("woProjectId").value = wo.project_id;
       document.getElementById("woPricingItemId").value = wo.pricing_item_id || "";
       document.getElementById("woItemName").value = wo.item_name || "";
