@@ -9,6 +9,7 @@ const canManage = ctx && (ctx.profile.role === "owner" || ctx.profile.role === "
 const TYPE_LABELS = {
   piece: "بالقطعة",
   meter: "بالمتر",
+  letters_50cm: "حروف بارزة (كل 50 سم)",
 };
 
 if (ctx) {
