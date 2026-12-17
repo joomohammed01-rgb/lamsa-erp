@@ -1,397 +1,135 @@
-import { supabase, SCREENSHOT_BUCKET } from "./config.js";
+import { supabase } from "./config.js";
 import { initSession, logAudit } from "./auth-guard.js";
-import { formatMoney, calculateWorkOrderPrice, WO_STATUS_LABELS, DEFAULT_STAGES, DEPT_LABELS } from "./formatters.js";
 
 const ctx = await initSession({ allowedRoles: ["owner", "accounting", "technician"], pageTitle: "أوامر الشغل" });
-let projects = [], pricingItems = [], staffList = [], workOrders = [], stagesByWO = {}, assigneesByWO = {};
-let pendingFiles = [], existingUrls = [];
+let projects = [], workOrders = [];
 
-const canSeePrices = ctx && (ctx.profile.role === "owner" || ctx.profile.role === "accounting");
+const canManageWo = ctx && (ctx.profile.role === "owner" || ctx.profile.role === "accounting");
 
 if (ctx) {
-  setupRoleUI();
   bindEvents();
-  await loadAll();
+  await loadWorkOrders();
 }
 
 function showMsg(text, isErr = false) {
   const el = document.getElementById("woMsg");
+  if (!el) return;
   el.textContent = text;
   el.className = `alert-box ${isErr ? "alert-error" : "alert-ok"}`;
   el.style.display = "block";
 }
 
-function setupRoleUI() {
-  if (!canSeePrices) {
-    document.querySelectorAll(".price-only-field").forEach((el) => (el.style.display = "none"));
-  }
-  if (ctx.profile.role === "owner" || ctx.profile.role === "accounting") {
-    document.getElementById("woFormPanel").style.display = "block";
-  }
-}
-
-function recalcPrice() {
-  const pType = document.getElementById("woPricingType").value;
-  document.querySelectorAll(".meter-field").forEach((el) => {
-    el.style.display = pType === "meter" ? "flex" : "none";
-  });
-  const res = calculateWorkOrderPrice({
-    pricingType: pType,
-    quantity: document.getElementById("woQty").value,
-    lengthM: document.getElementById("woLength").value,
-    widthM: document.getElementById("woWidth").value,
-    unitPrice: document.getElementById("woUnitPrice").value,
-  });
-  document.getElementById("woTotalPrice").value = res.totalPrice;
-}
-
-function renderThumbs() {
-  const box = document.getElementById("thumbsPreview");
-  const existingHtml = existingUrls.map((url, idx) => `
-    <div class="thumb-item">
-      <img src="${url}" alt="صورة" />
-      <button type="button" onclick="window.__removeExistingImg(${idx})" style="position:absolute;top:2px;left:2px;background:#b91c1c;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:0.7rem;">✕</button>
-    </div>
-  `).join("");
-
-  const pendingHtml = pendingFiles.map((file, idx) => {
-    const objUrl = URL.createObjectURL(file);
-    return `
-      <div class="thumb-item">
-        <img src="${objUrl}" alt="صورة جديدة" />
-        <button type="button" onclick="window.__removePendingImg(${idx})" style="position:absolute;top:2px;left:2px;background:#b91c1c;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:0.7rem;">✕</button>
-      </div>
-    `;
-  }).join("");
-
-  box.innerHTML = existingHtml + pendingHtml;
-}
-
-window.__removeExistingImg = (i) => { existingUrls.splice(i, 1); renderThumbs(); };
-window.__removePendingImg = (i) => { pendingFiles.splice(i, 1); renderThumbs(); };
-
 function bindEvents() {
-  ["woPricingType", "woQty", "woLength", "woWidth", "woUnitPrice"].forEach((id) => {
-    document.getElementById(id)?.addEventListener("input", recalcPrice);
-    document.getElementById(id)?.addEventListener("change", recalcPrice);
+  document.getElementById("createWoBtn")?.addEventListener("click", () => {
+    window.location.href = "./work-order-form.html";
   });
-
-  document.getElementById("woPricingItemId").addEventListener("change", (e) => {
-    const item = pricingItems.find((x) => x.id === e.target.value);
-    if (!item) return;
-    document.getElementById("woItemName").value = item.name;
-    document.getElementById("woPricingType").value = item.pricing_type;
-    document.getElementById("woUnitPrice").value = item.unit_price;
-    recalcPrice();
-  });
-
-  // لصق مباشر Ctrl+V
-  const handlePaste = (e) => {
-    const items = e.clipboardData?.items || [];
-    for (const it of items) {
-      if (it.type.startsWith("image/")) {
-        const blob = it.getAsFile();
-        if (blob) {
-          pendingFiles.push(new File([blob], `paste-${Date.now()}.png`, { type: blob.type }));
-        }
-      }
-    }
-    if (pendingFiles.length) renderThumbs();
-  };
-  document.getElementById("pasteZone").addEventListener("paste", handlePaste);
-  window.addEventListener("paste", (e) => {
-    if (document.getElementById("woFormPanel").style.display !== "none") handlePaste(e);
-  });
-
-  document.getElementById("woFilesInput").addEventListener("change", (e) => {
-    for (const f of e.target.files || []) pendingFiles.push(f);
-    renderThumbs();
-  });
-
-  document.getElementById("newWoBtn").addEventListener("click", () => {
-    resetForm();
-    document.getElementById("woFormPanel").style.display = "block";
-    document.getElementById("woFormPanel").scrollIntoView({ behavior: "smooth" });
-  });
-
-  document.getElementById("cancelWoEditBtn").addEventListener("click", resetForm);
-  document.getElementById("woSearch").addEventListener("input", renderWorkOrders);
-  document.getElementById("woFilterStatus").addEventListener("change", renderWorkOrders);
-  document.getElementById("woForm").addEventListener("submit", saveWorkOrder);
+  document.getElementById("woSearch")?.addEventListener("input", renderTable);
+  document.getElementById("woFilterStatus")?.addEventListener("change", renderTable);
 }
 
-function resetForm() {
-  document.getElementById("editingWoId").value = "";
-  document.getElementById("woFormTitle").textContent = "إضافة أمر شغل جديد";
-  document.getElementById("cancelWoEditBtn").style.display = "none";
-  document.getElementById("woForm").reset();
-  document.getElementById("woQty").value = 1;
-  document.getElementById("woUnitPrice").value = 0;
-  pendingFiles = [];
-  existingUrls = [];
-  renderThumbs();
-  recalcPrice();
-}
-
-async function uploadPendingScreenshots(woId) {
-  const uploaded = [];
-  for (const file of pendingFiles) {
-    const ext = (file.name.split(".").pop() || "png").toLowerCase();
-    const path = `${woId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
-    const { error } = await supabase.storage.from(SCREENSHOT_BUCKET).upload(path, file, { upsert: false });
-    if (error) throw new Error("فشل رفع الصورة: " + error.message);
-    const { data } = supabase.storage.from(SCREENSHOT_BUCKET).getPublicUrl(path);
-    uploaded.push(data.publicUrl);
-  }
-  return uploaded;
-}
-
-async function saveWorkOrder(e) {
-  e.preventDefault();
-  const btn = document.getElementById("saveWoBtn");
-  btn.disabled = true;
-
-  try {
-    const editingId = document.getElementById("editingWoId").value;
-    const pType = document.getElementById("woPricingType").value;
-    const qty = Number(document.getElementById("woQty").value || 1);
-    const lengthM = Number(document.getElementById("woLength").value || 0) || null;
-    const widthM = Number(document.getElementById("woWidth").value || 0) || null;
-    const unitPrice = Number(document.getElementById("woUnitPrice").value || 0);
-    const calc = calculateWorkOrderPrice({ pricingType: pType, quantity: qty, lengthM, widthM, unitPrice });
-
-    const payload = {
-      project_id: document.getElementById("woProjectId").value,
-      wo_number: document.getElementById("woNumber").value.trim(),
-      pricing_item_id: document.getElementById("woPricingItemId").value || null,
-      item_name: document.getElementById("woItemName").value.trim(),
-      pricing_type: pType,
-      quantity: qty,
-      length_m: lengthM,
-      width_m: widthM,
-      measured_meters: calc.measuredMeters,
-      unit_price: unitPrice,
-      total_price: calc.totalPrice,
-      description: document.getElementById("woDescription").value.trim(),
-      status: document.getElementById("woStatus").value,
-      delivery_date: document.getElementById("woDeliveryDate").value || null,
-      updated_at: new Date().toISOString(),
-    };
-
-    let woId = editingId;
-    if (editingId) {
-      const { error } = await supabase.from("work_orders").update(payload).eq("id", editingId);
-      if (error) throw error;
-    } else {
-      payload.created_by = ctx.profile.id;
-      const { data, error } = await supabase.from("work_orders").insert(payload).select().single();
-      if (error) throw error;
-      woId = data.id;
-
-      // إنشاء مراحل التنفيذ الافتراضية
-      const stageRows = DEFAULT_STAGES.map((st) => ({
-        work_order_id: woId,
-        stage_name: st.stage_name,
-        department: st.department,
-        stage_order: st.stage_order,
-        status: "pending",
-      }));
-      await supabase.from("work_order_stages").insert(stageRows);
-    }
-
-    const newUrls = await uploadPendingScreenshots(woId);
-    const finalUrls = [...existingUrls, ...newUrls];
-    await supabase.from("work_orders").update({ screenshot_urls: finalUrls }).eq("id", woId);
-
-    // تحديث المكلفين
-    const selectedAssignees = Array.from(document.querySelectorAll("input[name='woAssignee']:checked")).map((x) => x.value);
-    await supabase.from("work_order_assignees").delete().eq("work_order_id", woId);
-    if (selectedAssignees.length) {
-      await supabase.from("work_order_assignees").insert(
-        selectedAssignees.map((uid) => ({ work_order_id: woId, user_id: uid }))
-      );
-    }
-
-    await logAudit(ctx.profile, editingId ? "تعديل أمر شغل" : "إضافة أمر شغل", "work_orders", woId, {
-      wo_number: payload.wo_number,
-      item_name: payload.item_name,
-    });
-
-    showMsg("تم حفظ أمر الشغل بنجاح.");
-    resetForm();
-    await loadAll();
-  } catch (err) {
-    showMsg(err.message || "حدث خطأ أثناء الحفظ", true);
-  } finally {
-    btn.disabled = false;
-  }
-}
-
-async function loadAll() {
-  const [{ data: pr }, { data: pc }, { data: st }, { data: wos }, { data: stg }, { data: asn }] = await Promise.all([
+async function loadWorkOrders() {
+  const [{ data: pr, error: prErr }, { data: wos, error: woErr }] = await Promise.all([
     supabase.from("projects").select("id, code, title, client_name").order("created_at", { ascending: false }),
-    supabase.from("pricing_items").select("*").eq("is_active", true).order("name"),
-    supabase.from("profiles").select("id, full_name, role, department").eq("is_active", true),
     supabase.from("work_orders").select("*").order("created_at", { ascending: false }),
-    supabase.from("work_order_stages").select("*").order("stage_order", { ascending: true }),
-    supabase.from("work_order_assignees").select("*"),
   ]);
 
+  if (prErr) showMsg(prErr.message, true);
+  if (woErr) showMsg(woErr.message, true);
+
   projects = pr || [];
-  pricingItems = pc || [];
-  staffList = st || [];
   workOrders = wos || [];
-
-  document.getElementById("woProjectId").innerHTML = projects
-    .map((p) => `<option value="${p.id}">${p.code} — ${p.title} (${p.client_name})</option>`)
-    .join("");
-
-  document.getElementById("woPricingItemId").innerHTML =
-    `<option value="">-- اختيار من التسعير أو كتابة يدوي --</option>` +
-    pricingItems.map((i) => `<option value="${i.id}">${i.name} (${i.pricing_type === "meter" ? "بالمتر" : "بالقطعة"}${canSeePrices ? ` - ${i.unit_price}` : ""})</option>`).join("");
-
-  document.getElementById("woAssigneesBox").innerHTML = staffList
-    .map((m) => `<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" name="woAssignee" value="${m.id}" style="width:auto;" /> ${m.full_name} (${DEPT_LABELS[m.department] || m.role})</label>`)
-    .join("");
-
-  stagesByWO = {};
-  (stg || []).forEach((s) => {
-    stagesByWO[s.work_order_id] = stagesByWO[s.work_order_id] || [];
-    stagesByWO[s.work_order_id].push(s);
-  });
-
-  assigneesByWO = {};
-  (asn || []).forEach((a) => {
-    assigneesByWO[a.work_order_id] = assigneesByWO[a.work_order_id] || [];
-    assigneesByWO[a.work_order_id].push(a.user_id);
-  });
-
-  recalcPrice();
-  renderWorkOrders();
+  renderTable();
 }
 
-function renderWorkOrders() {
-  const q = document.getElementById("woSearch").value.trim().toLowerCase();
-  const statusFilter = document.getElementById("woFilterStatus").value;
+window.__deleteWO = async (woId, woCode) => {
+  if (!canManageWo) return showMsg("ليس لديك صلاحية حذف أمر الشغل.", true);
+  if (!confirm(`هل أنت متأكد من حذف أمر الشغل (${woCode})؟`)) return;
+
+  const { error } = await supabase.from("work_orders").delete().eq("id", woId);
+  if (error) return showMsg(error.message, true);
+
+  await logAudit(ctx.profile, "حذف أمر شغل", "work_orders", woId, { wo_number: woCode });
+  showMsg("تم حذف أمر الشغل بنجاح.");
+  await loadWorkOrders();
+};
+
+function renderTable() {
+  const q = (document.getElementById("woSearch")?.value || "").trim().toLowerCase();
+  const statusFilter = document.getElementById("woFilterStatus")?.value || "";
   const projMap = Object.fromEntries(projects.map((p) => [p.id, p]));
-  const staffMap = Object.fromEntries(staffList.map((s) => [s.id, s]));
 
   const filtered = workOrders.filter((w) => {
     const p = projMap[w.project_id];
-    const matchQ = !q ||
-      w.wo_number.toLowerCase().includes(q) ||
-      w.item_name.toLowerCase().includes(q) ||
-      (p && (p.code.toLowerCase().includes(q) || p.title.toLowerCase().includes(q)));
-    const matchSt = !statusFilter || w.status === statusFilter;
-    return matchQ && matchSt;
+    const codeStr = String(w.wo_number || "").toLowerCase();
+    const itemStr = String(w.item_name || "").toLowerCase();
+    const maquetteStr = String(w.maquette_code || "").toLowerCase();
+    const projTitle = String(p?.title || "").toLowerCase();
+    const projCode = String(p?.code || "").toLowerCase();
+    const clientName = String(p?.client_name || "").toLowerCase();
+
+    const matchQ =
+      !q ||
+      codeStr.includes(q) ||
+      itemStr.includes(q) ||
+      maquetteStr.includes(q) ||
+      projTitle.includes(q) ||
+      projCode.includes(q) ||
+      clientName.includes(q);
+
+    const matchStatus = !statusFilter || w.status === statusFilter;
+    return matchQ && matchStatus;
   });
 
-  const listEl = document.getElementById("workOrdersList");
-  listEl.innerHTML = filtered.map((w) => {
-    const p = projMap[w.project_id];
-    const assignedNames = (assigneesByWO[w.id] || []).map((uid) => staffMap[uid]?.full_name).filter(Boolean);
-    const stages = stagesByWO[w.id] || [];
-    const imgs = Array.isArray(w.screenshot_urls) ? w.screenshot_urls : [];
+  const wrap = document.getElementById("workOrdersTableWrap");
+  if (!wrap) return;
 
-    const stagesHtml = stages.map((st) => {
-      const done = st.status === "completed";
-      const canComplete = !done && (
-        ctx.profile.role === "owner" ||
-        ctx.profile.role === "accounting" ||
-        (ctx.profile.role === "technician" && ctx.profile.department === st.department)
-      );
-      return `
-        <div style="display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--border);padding:6px 10px;border-radius:8px;margin:3px;">
-          <span class="badge ${done ? "badge-success" : "badge-muted"}">${done ? "✓" : "○"} ${st.stage_name}</span>
-          ${canComplete ? `<button class="btn btn-success btn-sm" onclick="window.__completeStage('${w.id}', '${st.id}', '${st.stage_name}')">إتمام ${st.stage_name}</button>` : ""}
-        </div>
-      `;
-    }).join("");
-
-    return `
-      <div class="panel" style="background:var(--bg);margin-bottom:14px;">
-        <div class="panel-header" style="margin-bottom:10px;">
-          <div>
-            <span class="badge badge-info ltr-code">${p ? p.code : ""}</span>
-            <span class="badge badge-muted ltr-code">${w.wo_number}</span>
-            <strong style="font-size:1.05rem;margin-right:6px;">${w.item_name}</strong>
-            <span class="badge badge-warning">${WO_STATUS_LABELS[w.status] || w.status}</span>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${canSeePrices ? `<span style="font-weight:800;color:var(--success);align-self:center;">${formatMoney(w.total_price)}</span>` : ""}
-            <button class="btn btn-ghost btn-sm" onclick="window.__editWO('${w.id}')">✎ تعديل</button>
-            <a class="btn btn-primary btn-sm" href="work-order-print.html?id=${w.id}">🖨 طباعة A4</a>
-          </div>
-        </div>
-
-        <div style="font-size:0.88rem;color:var(--muted);margin-bottom:8px;">
-          المشروع: ${p ? `${p.title} (${p.client_name})` : "-"} |
-          الكمية: ${w.quantity} ${w.pricing_type === "meter" ? `(${w.measured_meters} م)` : "قطعة"} |
-          الفريق: ${assignedNames.length ? assignedNames.join("، ") : "غير محدد"}
-        </div>
-
-        ${w.description ? `<p style="margin:6px 0 10px;font-size:0.92rem;">${w.description}</p>` : ""}
-
-        ${imgs.length ? `<div class="thumbs-row" style="margin-bottom:10px;">${imgs.map((u) => `<a href="${u}" target="_blank" class="thumb-item"><img src="${u}" alt="اسكرين شوت" /></a>`).join("")}</div>` : ""}
-
-        <div style="margin-top:8px;">${stagesHtml}</div>
-      </div>
+  const rowsHtml = filtered.length
+    ? filtered.map((w) => {
+        const p = projMap[w.project_id];
+        return `
+          <tr>
+            <td class="ltr-code"><strong>${w.wo_number || "-"}</strong></td>
+            <td>${w.item_name || "-"}</td>
+            <td class="ltr-code">${w.maquette_code || "-"}</td>
+            <td>${p ? p.title : "-"}</td>
+            <td>${p ? (p.client_name || "-") : "-"}</td>
+            <td>
+              <a class="btn btn-info btn-sm" href="./work-order-tasks.html?id=${w.id}">المهام</a>
+            </td>
+            <td>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${canManageWo ? `<a class="btn btn-ghost btn-sm" href="./work-order-form.html?id=${w.id}">تعديل</a>` : ""}
+                ${canManageWo ? `<button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteWO('${w.id}', '${w.wo_number || ""}')">حذف</button>` : ""}
+                <a class="btn btn-primary btn-sm" href="./work-order-print.html?id=${w.id}">طباعة A4</a>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("")
+    : `
+      <tr>
+        <td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">لا توجد أوامر شغل مسجلة.</td>
+      </tr>
     `;
-  }).join("") || `<p style="color:var(--muted);">لا توجد أوامر شغل.</p>`;
+
+  wrap.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>الكود</th>
+            <th>أمر الشغل</th>
+            <th>الماكت</th>
+            <th>المشروع</th>
+            <th>العميل</th>
+            <th>المهام</th>
+            <th>الإجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml}
+        </tbody>
+      </table>
+    </div>
+  `;
 }
-
-window.__editWO = (woId) => {
-  const w = workOrders.find((x) => x.id === woId);
-  if (!w) return;
-  document.getElementById("woFormPanel").style.display = "block";
-  document.getElementById("editingWoId").value = w.id;
-  document.getElementById("woFormTitle").textContent = `تعديل أمر الشغل: ${w.wo_number}`;
-  document.getElementById("cancelWoEditBtn").style.display = "inline-flex";
-  document.getElementById("woProjectId").value = w.project_id;
-  document.getElementById("woNumber").value = w.wo_number;
-  document.getElementById("woPricingItemId").value = w.pricing_item_id || "";
-  document.getElementById("woItemName").value = w.item_name;
-  document.getElementById("woPricingType").value = w.pricing_type;
-  document.getElementById("woQty").value = w.quantity;
-  document.getElementById("woLength").value = w.length_m || "";
-  document.getElementById("woWidth").value = w.width_m || "";
-  document.getElementById("woUnitPrice").value = w.unit_price;
-  document.getElementById("woDeliveryDate").value = w.delivery_date || "";
-  document.getElementById("woStatus").value = w.status;
-  document.getElementById("woDescription").value = w.description || "";
-
-  const currentAssigned = new Set(assigneesByWO[w.id] || []);
-  document.querySelectorAll("input[name='woAssignee']").forEach((cb) => {
-    cb.checked = currentAssigned.has(cb.value);
-  });
-
-  existingUrls = Array.isArray(w.screenshot_urls) ? [...w.screenshot_urls] : [];
-  pendingFiles = [];
-  renderThumbs();
-  recalcPrice();
-  document.getElementById("woFormPanel").scrollIntoView({ behavior: "smooth" });
-};
-
-window.__completeStage = async (woId, stageId, stageName) => {
-  const { error } = await supabase
-    .from("work_order_stages")
-    .update({
-      status: "completed",
-      completed_by: ctx.profile.id,
-      completed_at: new Date().toISOString(),
-    })
-    .eq("id", stageId);
-
-  if (error) return showMsg(error.message, true);
-
-  // تحديث حالة أمر الشغل تلقائيًا
-  const { data: updatedStages } = await supabase.from("work_order_stages").select("status").eq("work_order_id", woId);
-  const allDone = (updatedStages || []).length > 0 && updatedStages.every((s) => s.status === "completed");
-  await supabase.from("work_orders").update({
-    status: allDone ? "ready" : "in_progress",
-    updated_at: new Date().toISOString(),
-  }).eq("id", woId);
-
-  await logAudit(ctx.profile, `إتمام مرحلة: ${stageName}`, "work_order_stages", stageId, { work_order_id: woId });
-  await loadAll();
-};
