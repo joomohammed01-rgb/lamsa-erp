@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>المهام — نظام شركة لمسة</title>
+  <link rel="stylesheet" href="./main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="content-container">
+        <div id="tasksMsg" class="alert-box" style="display:none;"></div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">إضافة مهمة جديدة</h2>
+          </div>
+          <form id="addTaskForm" class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end;">
+            <div>
+              <label for="taskTitle">عنوان المهمة *</label>
+              <input id="taskTitle" type="text" required placeholder="مثال: تجهيز طباعة بنر أو مراجعة مقاسات" />
+            </div>
+            <div>
+              <label for="taskWorkOrder">أمر الشغل (اختياري)</label>
+              <select id="taskWorkOrder">
+                <option value="">مهمة عامة / بدون أمر شغل</option>
+              </select>
+            </div>
+            <div>
+              <label for="taskAssignee">الموظف المسؤول (اختياري)</label>
+              <select id="taskAssignee">
+                <option value="">أي موظف / الفريق</option>
+              </select>
+            </div>
+            <div>
+              <label for="taskNotes">ملاحظات</label>
+              <input id="taskNotes" type="text" placeholder="تفاصيل إضافية..." />
+            </div>
+            <div>
+              <button type="submit" class="btn btn-primary" style="width:100%;">+ إضافة مهمة</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel" style="margin-top:16px;">
+          <div class="panel-header">
+            <h2 class="panel-title">قائمة المهام</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <select id="filterWoSelect">
+                <option value="">كل أوامر الشغل</option>
+              </select>
+              <select id="filterStatusSelect">
+                <option value="all">الكل</option>
+                <option value="pending">قيد التنفيذ</option>
+                <option value="done">تم التنفيذ</option>
+              </select>
+            </div>
+          </div>
+          <div id="tasksTableWrap"></div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="./tasks.js"></script>
+</body>
+</html>
