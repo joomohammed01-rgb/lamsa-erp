@@ -25,6 +25,15 @@ function showMsg(text, isErr = false) {
   el.style.display = "block";
 }
 
+function escapeAttr(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 async function loadProjects() {
   const [{ data: pr }, { data: wos }, { data: tx }] = await Promise.all([
     supabase.from("projects").select("*").order("created_at", { ascending: false }),
@@ -80,13 +89,25 @@ function renderTable() {
   const wrap = document.getElementById("projectsTableWrap");
   if (!wrap) return;
 
-  const colCount = canSeePrices ? 7 : 5;
+  const colCount = canSeePrices ? 8 : 6;
   const rowsHtml = filtered.length
     ? filtered.map((p) => {
         const woCount = woCountByProj[p.id] || 0;
         const totalOrders = woTotalByProj[p.id] || 0;
         const collected = collectedByProj[p.id] || 0;
         const remaining = Math.max(0, totalOrders - collected);
+        const safeTitle = escapeAttr(p.title || "مشروع");
+        const safeId = escapeAttr(p.id);
+
+        const actionsHtml = canManage
+          ? `
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <a href="./project-form.html?id=${encodeURIComponent(p.id)}" class="btn btn-ghost btn-sm">تعديل</a>
+              <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteProject('${safeId}', '${safeTitle}')">حذف</button>
+            </div>
+          `
+          : `<span style="color:var(--muted);">—</span>`;
+
         return `
           <tr>
             <td class="ltr-code"><strong>${p.code || "-"}</strong></td>
@@ -96,6 +117,7 @@ function renderTable() {
             ${canSeePrices ? `<td>${formatMoney(totalOrders)}</td>` : ""}
             ${canSeePrices ? `<td style="color:var(--success);font-weight:700;">${formatMoney(collected)}</td>` : ""}
             ${canSeePrices ? `<td style="color:var(--warning);font-weight:700;">${formatMoney(remaining)}</td>` : ""}
+            <td>${actionsHtml}</td>
           </tr>
         `;
       }).join("")
@@ -117,6 +139,7 @@ function renderTable() {
             ${canSeePrices ? `<th>إجمالي الأوامر</th>` : ""}
             ${canSeePrices ? `<th>المحصل</th>` : ""}
             ${canSeePrices ? `<th>المتبقي</th>` : ""}
+            <th>الإجراءات</th>
           </tr>
         </thead>
         <tbody>
