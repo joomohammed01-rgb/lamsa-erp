@@ -1,10 +1,17 @@
 import { supabase } from "./config.js";
 import { initSession, logAudit } from "./auth-guard.js";
 
-const ctx = await initSession({ allowedRoles: ["owner", "accounting", "technician"], pageTitle: "أوامر الشغل" });
-let projects = [], workOrders = [];
+const ctx = await initSession({
+  allowedRoles: ["owner", "accounting", "technician"],
+  pageTitle: "أوامر الشغل",
+});
 
-const canManageWo = ctx && (ctx.profile.role === "owner" || ctx.profile.role === "accounting");
+let projects = [];
+let workOrders = [];
+
+const canManageWo = Boolean(
+  ctx && (ctx.profile?.role === "owner" || ctx.profile?.role === "accounting")
+);
 
 if (ctx) {
   bindEvents();
@@ -19,6 +26,15 @@ function showMsg(text, isErr = false) {
   el.style.display = "block";
 }
 
+function escapeHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function bindEvents() {
   document.getElementById("createWoBtn")?.addEventListener("click", () => {
     window.location.href = "./work-order-form.html";
@@ -27,10 +43,14 @@ function bindEvents() {
 }
 
 async function loadWorkOrders() {
-  const [{ data: pr }, { data: wos }] = await Promise.all([
+  const [{ data: pr, error: prErr }, { data: wos, error: woErr }] = await Promise.all([
     supabase.from("projects").select("id, code, title, client_name").order("created_at", { ascending: false }),
     supabase.from("work_orders").select("*").order("created_at", { ascending: false }),
   ]);
+
+  if (prErr || woErr) {
+    showMsg((prErr || woErr)?.message || "تعذر تحميل أوامر الشغل.", true);
+  }
 
   projects = pr || [];
   workOrders = wos || [];
@@ -55,52 +75,67 @@ function renderTable() {
 
   const filtered = workOrders.filter((w) => {
     const p = projMap[w.project_id];
-    const codeStr = String(w.wo_number || "").toLowerCase();
-    const itemStr = String(w.item_name || "").toLowerCase();
-    const maquetteStr = String(w.maquette_code || "").toLowerCase();
-    const projTitle = String(p?.title || "").toLowerCase();
-    const projCode = String(p?.code || "").toLowerCase();
-    const clientName = String(p?.client_name || "").toLowerCase();
-    return (
-      !q ||
-      codeStr.includes(q) ||
-      itemStr.includes(q) ||
-      maquetteStr.includes(q) ||
-      projTitle.includes(q) ||
-      projCode.includes(q) ||
-      clientName.includes(q)
-    );
+    const hay = [
+      w.wo_number,
+      w.item_name,
+      w.maquette_code,
+      p?.title,
+      p?.code,
+      p?.client_name,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+
+    return !q || hay.includes(q);
   });
 
   const wrap = document.getElementById("workOrdersTableWrap");
   if (!wrap) return;
 
   const rowsHtml = filtered.length
-    ? filtered.map((w) => {
-        const p = projMap[w.project_id];
-        return `
-          <tr>
-            <td class="ltr-code"><strong>${w.wo_number || "-"}</strong></td>
-            <td>${w.item_name || "-"}</td>
-            <td class="ltr-code">${w.maquette_code || "-"}</td>
-            <td>${p ? p.title : "-"}</td>
-            <td>${p ? (p.client_name || "-") : "-"}</td>
-            <td>
-              <a class="btn btn-info btn-sm" href="./work-order-tasks.html?id=${w.id}">المهام</a>
-            </td>
-            <td>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                ${canManageWo ? `<a class="btn btn-ghost btn-sm" href="./work-order-form.html?id=${w.id}">تعديل</a>` : ""}
-                ${canManageWo ? `<button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteWO('${w.id}', '${w.wo_number || ""}')">حذف</button>` : ""}
-                <a class="btn btn-primary btn-sm" href="./work-order-print.html?id=${w.id}">طباعة A4</a>
-              </div>
-            </td>
-          </tr>
-        `;
-      }).join("")
+    ? filtered
+        .map((w) => {
+          const p = projMap[w.project_id];
+          const safeCode = escapeHtml(w.wo_number || "-");
+          const safeItem = escapeHtml(w.item_name || "-");
+          const safeMaquette = escapeHtml(w.maquette_code || "-");
+          const safeProj = escapeHtml(p?.title || "-");
+          const safeClient = escapeHtml(p?.client_name || "-");
+          const jsCode = JSON.stringify(String(w.wo_number || ""));
+
+          return `
+            <tr>
+              <td class="ltr-code"><strong>${safeCode}</strong></td>
+              <td>${safeItem}</td>
+              <td class="ltr-code">${safeMaquette}</td>
+              <td>${safeProj}</td>
+              <td>${safeClient}</td>
+              <td>
+                <a class="btn btn-info btn-sm" href="./work-order-tasks.html?id=${encodeURIComponent(w.id)}">المهام</a>
+              </td>
+              <td>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  ${
+                    canManageWo
+                      ? `<a class="btn btn-ghost btn-sm" href="./work-order-form.html?id=${encodeURIComponent(w.id)}">تعديل</a>`
+                      : ""
+                  }
+                  ${
+                    canManageWo
+                      ? `<button type="button" class="btn btn-danger btn-sm" onclick='window.__deleteWO(${JSON.stringify(w.id)}, ${jsCode})'>حذف</button>`
+                      : ""
+                  }
+                  <a class="btn btn-primary btn-sm" href="./work-order-print.html?id=${encodeURIComponent(w.id)}">طباعة A4</a>
+                </div>
+              </td>
+            </tr>
+          `;
+        })
+        .join("")
     : `
       <tr>
-        <td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">لا توجد أوامر شغل مسجلة.</td>
+        <td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">لا توجد أوامر شغل مطابقة.</td>
       </tr>
     `;
 
