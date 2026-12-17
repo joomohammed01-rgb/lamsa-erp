@@ -16,39 +16,8 @@
 
         <div class="panel">
           <div class="panel-header">
-            <h2 class="panel-title">إضافة مهمة جديدة</h2>
-          </div>
-          <form id="addTaskForm" class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end;">
-            <div>
-              <label for="taskTitle">عنوان المهمة *</label>
-              <input id="taskTitle" type="text" required placeholder="مثال: تجهيز طباعة بنر أو مراجعة مقاسات" />
-            </div>
-            <div>
-              <label for="taskWorkOrder">أمر الشغل (اختياري)</label>
-              <select id="taskWorkOrder">
-                <option value="">مهمة عامة / بدون أمر شغل</option>
-              </select>
-            </div>
-            <div>
-              <label for="taskAssignee">الموظف المسؤول (اختياري)</label>
-              <select id="taskAssignee">
-                <option value="">أي موظف / الفريق</option>
-              </select>
-            </div>
-            <div>
-              <label for="taskNotes">ملاحظات</label>
-              <input id="taskNotes" type="text" placeholder="تفاصيل إضافية..." />
-            </div>
-            <div>
-              <button type="submit" class="btn btn-primary" style="width:100%;">+ إضافة مهمة</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="panel" style="margin-top:16px;">
-          <div class="panel-header">
             <h2 class="panel-title">قائمة المهام</h2>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
               <select id="filterWoSelect">
                 <option value="">كل أوامر الشغل</option>
               </select>
@@ -57,6 +26,7 @@
                 <option value="pending">قيد التنفيذ</option>
                 <option value="done">تم التنفيذ</option>
               </select>
+              <a class="btn btn-primary" href="./add-task.html">+ إضافة مهمة</a>
             </div>
           </div>
           <div id="tasksTableWrap"></div>
