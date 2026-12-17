@@ -84,21 +84,18 @@ function renderTable() {
   }
 
   const rowsHtml = tasks.map((t) => {
-    const statusBadge = t.is_done
-      ? `<span class="badge badge-success">تم التنفيذ</span>`
-      : `<span class="badge badge-warning">قيد التنفيذ</span>`;
-
-    const executorText = t.is_done
-      ? `${t.done_by_name || profilesMap[t.done_by] || "موظف"}${
-          t.done_at ? ` <span class="ltr-code" style="font-size:0.78rem;color:var(--muted);">(${new Date(t.done_at).toLocaleString("ar-EG")})</span>` : ""
-        }`
-      : `<span style="color:var(--muted);">لم يُنفّذ بعد</span>`;
-
-    const assignedLabel = t.assigned_to ? (profilesMap[t.assigned_to] || "-") : "الكل";
+    const executorName = t.done_by_name || profilesMap[t.done_by] || "موظف";
+    const doneTime = t.done_at
+      ? ` <span class="ltr-code" style="font-size:0.78rem;color:var(--muted);">(${new Date(t.done_at).toLocaleString("ar-EG")})</span>`
+      : "";
 
     const actionBtn = t.is_done
-      ? `<button type="button" class="btn btn-ghost btn-sm toggle-btn" data-id="${t.id}" data-done="0">إلغاء</button>`
+      ? `<button type="button" class="btn btn-ghost btn-sm toggle-btn" data-id="${t.id}" data-done="0">إلغاء تم</button>`
       : `<button type="button" class="btn btn-primary btn-sm toggle-btn" data-id="${t.id}" data-done="1">✓ تم</button>`;
+
+    const executorBadge = t.is_done
+      ? `<span class="badge badge-success">${executorName}</span>${doneTime}`
+      : `<span style="color:var(--muted);">لم يُنفّذ بعد</span>`;
 
     const deleteBtn = isOwner
       ? `<button type="button" class="btn btn-danger btn-sm del-btn" data-id="${t.id}">حذف</button>`
@@ -110,12 +107,10 @@ function renderTable() {
           <div style="font-weight:700;">${t.title}</div>
           ${t.notes ? `<div style="font-size:0.82rem;color:var(--muted);">${t.notes}</div>` : ""}
         </td>
-        <td>${assignedLabel}</td>
-        <td>${statusBadge}</td>
-        <td>${executorText}</td>
         <td>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             ${actionBtn}
+            <span>${executorBadge}</span>
             ${deleteBtn}
           </div>
         </td>
@@ -129,10 +124,7 @@ function renderTable() {
         <thead>
           <tr>
             <th>المهمة</th>
-            <th>المكلف</th>
-            <th>الحالة</th>
-            <th>الذي نفّذ المهمة</th>
-            <th>الإجراء</th>
+            <th>تم التنفيذ / المنفّذ</th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
