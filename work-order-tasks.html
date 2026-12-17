@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مهام أمر الشغل — نظام شركة لمسة</title>
+  <link rel="stylesheet" href="./main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="content-container">
+        <div id="woTasksMsg" class="alert-box" style="display:none;"></div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title" id="woTitle">مهام أمر الشغل</h2>
+              <div id="woMeta" style="font-size:0.88rem;color:var(--muted);margin-top:4px;">جاري تحميل البيانات...</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a id="addTaskLink" class="btn btn-primary" href="./add-task.html">+ إضافة مهمة</a>
+              <a class="btn btn-ghost" href="./work-orders.html">رجوع لأوامر الشغل</a>
+            </div>
+          </div>
+
+          <div id="woTasksWrap"></div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="./work-order-tasks.js"></script>
+</body>
+</html>
