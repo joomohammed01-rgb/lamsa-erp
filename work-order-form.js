@@ -49,6 +49,14 @@ function recalcPrice() {
     unitPrice: document.getElementById("woUnitPrice").value,
   });
   document.getElementById("woTotalPrice").value = res.totalPrice;
+
+  const hintEl = document.getElementById("woMeasuredHint");
+  if (hintEl) {
+    hintEl.textContent =
+      pType === "meter" || pType === "letters_50cm"
+        ? `الأمتار المحتسبة: ${res.measuredMeters} م`
+        : "";
+  }
 }
 
 function renderThumbs() {
