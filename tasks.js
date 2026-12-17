@@ -23,6 +23,15 @@ function showMsg(text, type = "info") {
   msgBox.style.display = "block";
 }
 
+function escapeHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 if (profile) {
   await loadMeta();
   await loadTasks();
@@ -63,32 +72,34 @@ function renderTasksTable() {
     .map((t) => {
       const wo = t.work_order_id ? workOrdersMap[t.work_order_id] : null;
       const woLabel = wo
-        ? `<span class="ltr-code">${wo.wo_number || ""}</span> — ${wo.item_name || ""}`
+        ? `<span class="ltr-code">${escapeHtml(wo.wo_number || "")}</span> — ${escapeHtml(wo.item_name || "")}`
         : "عامة";
-      const assignedLabel = t.assigned_to ? (profilesMap[t.assigned_to] || "-") : "الكل";
+      const assignedLabel = escapeHtml(t.assigned_to ? profilesMap[t.assigned_to] || "-" : "الكل");
       const statusBadge = t.is_done
         ? `<span class="badge badge-success">تم التنفيذ</span>`
         : `<span class="badge badge-warning">قيد التنفيذ</span>`;
 
       const executorText = t.is_done
-        ? `${t.done_by_name || profilesMap[t.done_by] || "موظف"}${
-            t.done_at ? ` <span class="ltr-code" style="font-size:0.78rem;color:var(--muted);">(${new Date(t.done_at).toLocaleString("ar-EG")})</span>` : ""
+        ? `${escapeHtml(t.done_by_name || profilesMap[t.done_by] || "موظف")}${
+            t.done_at
+              ? ` <span class="ltr-code" style="font-size:0.78rem;color:var(--muted);">(${escapeHtml(new Date(t.done_at).toLocaleString("ar-EG"))})</span>`
+              : ""
           }`
         : `<span style="color:var(--muted);">لم يُنفّذ بعد</span>`;
 
       const actionBtn = t.is_done
-        ? `<button type="button" class="btn btn-ghost btn-sm toggle-task-btn" data-id="${t.id}" data-done="0">إلغاء الإنجاز</button>`
-        : `<button type="button" class="btn btn-primary btn-sm toggle-task-btn" data-id="${t.id}" data-done="1">✓ تم تنفيذ المهمة</button>`;
+        ? `<button type="button" class="btn btn-ghost btn-sm toggle-task-btn" data-id="${escapeHtml(t.id)}" data-done="0">إلغاء الإنجاز</button>`
+        : `<button type="button" class="btn btn-primary btn-sm toggle-task-btn" data-id="${escapeHtml(t.id)}" data-done="1">✓ تم تنفيذ المهمة</button>`;
 
       const deleteBtn = isOwner
-        ? `<button type="button" class="btn btn-danger btn-sm del-task-btn" data-id="${t.id}">حذف</button>`
+        ? `<button type="button" class="btn btn-danger btn-sm del-task-btn" data-id="${escapeHtml(t.id)}">حذف</button>`
         : "";
 
       return `
         <tr>
           <td>
-            <div style="font-weight:700;">${t.title}</div>
-            ${t.notes ? `<div style="font-size:0.82rem;color:var(--muted);">${t.notes}</div>` : ""}
+            <div style="font-weight:700;">${escapeHtml(t.title)}</div>
+            ${t.notes ? `<div style="font-size:0.82rem;color:var(--muted);">${escapeHtml(t.notes)}</div>` : ""}
           </td>
           <td>${woLabel}</td>
           <td>${assignedLabel}</td>
@@ -145,9 +156,15 @@ function renderTasksTable() {
         return;
       }
 
-      await logAudit(profile, nextDone ? "complete_task" : "reopen_task", "work_order_tasks", id, {
-        actor_name: profile?.full_name,
-      });
+      await logAudit(
+        profile,
+        nextDone ? "complete_task" : "reopen_task",
+        "work_order_tasks",
+        id,
+        {
+          actor_name: profile?.full_name,
+        }
+      );
 
       await loadTasks();
     });
@@ -156,11 +173,15 @@ function renderTasksTable() {
   tableWrap.querySelectorAll(".del-task-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const id = btn.dataset.id;
+      if (!confirm("هل أنت متأكد من حذف المهمة؟")) return;
       const { error } = await supabase.from("work_order_tasks").delete().eq("id", id);
       if (error) {
         showMsg("تعذر حذف المهمة: " + error.message, "error");
         return;
       }
+      await logAudit(profile, "delete_task", "work_order_tasks", id, {
+        actor_name: profile?.full_name,
+      });
       await loadTasks();
     });
   });
