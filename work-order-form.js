@@ -1,318 +1,193 @@
-import { supabase, SCREENSHOT_BUCKET } from "./config.js";
+import { supabase } from "./config.js";
 import { initSession, logAudit } from "./auth-guard.js";
-import { calculateWorkOrderPrice, DEFAULT_STAGES } from "./formatters.js";
 
 const ctx = await initSession({
-  allowedRoles: ["owner", "accounting"],
-  pageTitle: "إنشاء / تعديل أمر شغل",
+  allowedRoles: ["owner", "accounting", "technician", "warehouse"],
+  pageTitle: "مهام أمر الشغل",
 });
-const editId = new URLSearchParams(window.location.search).get("id") || "";
 
-const PRICING_TYPE_LABELS = {
-  piece: "بالقطعة",
-  meter: "بالمتر",
-  letters_50cm: "حروف بارزة (كل 50 سم)",
-};
+const profile = ctx?.profile || null;
+const isOwner = profile?.role === "owner";
 
-let pricingItems = [];
-let existingCodes = [];
-let pendingFiles = [];
-let existingUrls = [];
-let activeObjectUrls = [];
+const params = new URLSearchParams(window.location.search);
+const woId = params.get("id") || "";
 
-if (ctx) {
-  bindEvents();
+const msgBox = document.getElementById("woTasksMsg");
+const woTitleEl = document.getElementById("woTitle");
+const woMetaEl = document.getElementById("woMeta");
+const addTaskLink = document.getElementById("addTaskLink");
+const wrap = document.getElementById("woTasksWrap");
+
+let tasks = [];
+let profilesMap = {};
+
+function showMsg(text, isErr = false) {
+  if (!msgBox) return;
+  msgBox.textContent = text;
+  msgBox.className = `alert-box ${isErr ? "alert-error" : "alert-ok"}`;
+  msgBox.style.display = "block";
+}
+
+function escapeHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+if (!woId) {
+  showMsg("رقم أمر الشغل غير موجود.", true);
+  if (wrap) wrap.innerHTML = "";
+} else if (profile) {
+  if (addTaskLink) addTaskLink.href = `./add-task.html?wo_id=${encodeURIComponent(woId)}`;
   await loadData();
 }
 
-function showMsg(text, isErr = false) {
-  const el = document.getElementById("woMsg");
-  if (!el) return;
-  el.textContent = text;
-  el.className = `alert-box ${isErr ? "alert-error" : "alert-ok"}`;
-  el.style.display = "block";
-}
+async function loadData() {
+  const [{ data: wo, error: woErr }, { data: profs = [] }] = await Promise.all([
+    supabase.from("work_orders").select("*").eq("id", woId).maybeSingle(),
+    supabase.from("profiles").select("id, full_name"),
+  ]);
 
-function generateAutoCode() {
-  let maxNum = 0;
-  for (const raw of existingCodes) {
-    const match = String(raw || "").trim().match(/(\d+)$/);
-    if (match) {
-      const n = Number(match[1]);
-      if (Number.isFinite(n) && n > maxNum) maxNum = n;
-    }
+  if (woErr || !wo) {
+    showMsg("تعذر العثور على أمر الشغل.", true);
+    return;
   }
-  return `WO-${String(maxNum + 1).padStart(3, "0")}`;
+
+  profilesMap = Object.fromEntries((profs || []).map((p) => [p.id, p.full_name]));
+
+  if (woTitleEl) {
+    woTitleEl.textContent = `مهام الأمر: ${wo.wo_number || "-"}`;
+  }
+  if (woMetaEl) {
+    woMetaEl.textContent = `البند: ${wo.item_name || "-"}`;
+  }
+
+  await loadTasks();
 }
 
-function getDimensionsInMeters() {
-  const lengthCm = Number(document.getElementById("woLength")?.value || 0);
-  const widthCm = Number(document.getElementById("woWidth")?.value || 0);
-  return {
-    lengthM: lengthCm > 0 ? lengthCm / 100 : null,
-    widthM: widthCm > 0 ? widthCm / 100 : null,
-  };
+async function loadTasks() {
+  const { data, error } = await supabase
+    .from("work_order_tasks")
+    .select("*")
+    .eq("work_order_id", woId)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    showMsg("تعذر تحميل المهام: " + error.message, true);
+    return;
+  }
+
+  tasks = data || [];
+  renderTable();
 }
 
-function recalcPrice() {
-  const pType = document.getElementById("woPricingType").value;
-  const { lengthM, widthM } = getDimensionsInMeters();
+function renderTable() {
+  if (!wrap) return;
 
-  const res = calculateWorkOrderPrice({
-    pricingType: pType,
-    quantity: document.getElementById("woQty").value,
-    lengthM,
-    widthM,
-    unitPrice: document.getElementById("woUnitPrice").value,
-  });
+  if (!tasks.length) {
+    wrap.innerHTML = `<p style="padding:18px;text-align:center;color:var(--muted);">لا توجد مهام مضافة لأمر الشغل هذا حتى الآن.</p>`;
+    return;
+  }
 
-  document.getElementById("woTotalPrice").value = res.totalPrice;
-
-  const hintEl = document.getElementById("woMeasuredHint");
-  if (hintEl) {
-    hintEl.textContent =
-      pType === "meter" || pType === "letters_50cm"
-        ? `الأمتار المحتسبة: ${res.measuredMeters} م`
+  const rowsHtml = tasks
+    .map((t) => {
+      const executorName = escapeHtml(t.done_by_name || profilesMap[t.done_by] || "موظف");
+      const doneTime = t.done_at
+        ? ` <span class="ltr-code" style="font-size:0.78rem;color:var(--muted);">(${escapeHtml(new Date(t.done_at).toLocaleString("ar-EG"))})</span>`
         : "";
-  }
-}
 
-function clearObjectUrls() {
-  activeObjectUrls.forEach((u) => URL.revokeObjectURL(u));
-  activeObjectUrls = [];
-}
+      const actionBtn = t.is_done
+        ? `<button type="button" class="btn btn-ghost btn-sm toggle-btn" data-id="${escapeHtml(t.id)}" data-done="0">إلغاء تم</button>`
+        : `<button type="button" class="btn btn-primary btn-sm toggle-btn" data-id="${escapeHtml(t.id)}" data-done="1">✓ تم</button>`;
 
-function renderThumbs() {
-  clearObjectUrls();
-  const box = document.getElementById("thumbsPreview");
-  if (!box) return;
+      const executorBadge = t.is_done
+        ? `<span class="badge badge-success">${executorName}</span>${doneTime}`
+        : `<span style="color:var(--muted);">لم يُنفّذ بعد</span>`;
 
-  const existingHtml = existingUrls
-    .map(
-      (url, idx) => `
-      <div class="thumb-item">
-        <img src="${url}" alt="صورة" />
-        <button type="button" onclick="window.__removeExistingImg(${idx})" style="position:absolute;top:2px;left:2px;background:#b91c1c;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:0.7rem;">✕</button>
-      </div>
-    `
-    )
-    .join("");
+      const deleteBtn = isOwner
+        ? `<button type="button" class="btn btn-danger btn-sm del-btn" data-id="${escapeHtml(t.id)}">حذف</button>`
+        : "";
 
-  const pendingHtml = pendingFiles
-    .map((file, idx) => {
-      const objUrl = URL.createObjectURL(file);
-      activeObjectUrls.push(objUrl);
       return `
-        <div class="thumb-item">
-          <img src="${objUrl}" alt="صورة جديدة" />
-          <button type="button" onclick="window.__removePendingImg(${idx})" style="position:absolute;top:2px;left:2px;background:#b91c1c;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:0.7rem;">✕</button>
-        </div>
+        <tr>
+          <td>
+            <div style="font-weight:700;">${escapeHtml(t.title)}</div>
+            ${t.notes ? `<div style="font-size:0.82rem;color:var(--muted);">${escapeHtml(t.notes)}</div>` : ""}
+          </td>
+          <td>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              ${actionBtn}
+              <span>${executorBadge}</span>
+              ${deleteBtn}
+            </div>
+          </td>
+        </tr>
       `;
     })
     .join("");
 
-  box.innerHTML = existingHtml + pendingHtml;
-}
+  wrap.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>المهمة</th>
+            <th>تم التنفيذ / المنفّذ</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+  `;
 
-window.__removeExistingImg = (i) => {
-  existingUrls.splice(i, 1);
-  renderThumbs();
-};
+  wrap.querySelectorAll(".toggle-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.id;
+      const nextDone = btn.dataset.done === "1";
 
-window.__removePendingImg = (i) => {
-  pendingFiles.splice(i, 1);
-  renderThumbs();
-};
+      const payload = nextDone
+        ? {
+            is_done: true,
+            done_by: profile?.id || null,
+            done_by_name: profile?.full_name || "",
+            done_at: new Date().toISOString(),
+          }
+        : {
+            is_done: false,
+            done_by: null,
+            done_by_name: null,
+            done_at: null,
+          };
 
-function bindEvents() {
-  ["woPricingType", "woQty", "woLength", "woWidth", "woUnitPrice"].forEach((id) => {
-    document.getElementById(id)?.addEventListener("input", recalcPrice);
-    document.getElementById(id)?.addEventListener("change", recalcPrice);
-  });
+      const { error } = await supabase.from("work_order_tasks").update(payload).eq("id", id);
+      if (error) return showMsg("تعذر تحديث المهمة: " + error.message, true);
 
-  document.getElementById("woPricingItemId")?.addEventListener("change", (e) => {
-    const item = pricingItems.find((x) => x.id === e.target.value);
-    if (!item) return;
-    if (!document.getElementById("woItemName").value.trim()) {
-      document.getElementById("woItemName").value = item.name;
-    }
-    document.getElementById("woPricingType").value = item.pricing_type || "piece";
-    document.getElementById("woUnitPrice").value = item.unit_price ?? 0;
-    recalcPrice();
-  });
-
-  const handlePaste = (e) => {
-    const items = e.clipboardData?.items || [];
-    let added = false;
-    for (const it of items) {
-      if (it.type.startsWith("image/")) {
-        const blob = it.getAsFile();
-        if (blob) {
-          pendingFiles.push(new File([blob], `paste-${Date.now()}.png`, { type: blob.type }));
-          added = true;
+      await logAudit(
+        profile,
+        nextDone ? "تنفيذ مهمة أمر شغل" : "إلغاء تنفيذ مهمة",
+        "work_order_tasks",
+        id,
+        {
+          work_order_id: woId,
+          actor_name: profile?.full_name,
         }
-      }
-    }
-    if (added) renderThumbs();
-  };
+      );
 
-  document.getElementById("pasteZone")?.addEventListener("paste", handlePaste);
-  window.addEventListener("paste", handlePaste);
-
-  document.getElementById("woFilesInput")?.addEventListener("change", (e) => {
-    for (const f of e.target.files || []) pendingFiles.push(f);
-    renderThumbs();
+      await loadTasks();
+    });
   });
 
-  document.getElementById("woForm")?.addEventListener("submit", saveOrder);
-}
-
-async function uploadPendingScreenshots(woId) {
-  const uploaded = [];
-  for (const file of pendingFiles) {
-    const ext = (file.name.split(".").pop() || "png").toLowerCase();
-    const path = `${woId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
-    const { error } = await supabase.storage
-      .from(SCREENSHOT_BUCKET)
-      .upload(path, file, { upsert: false });
-    if (error) throw new Error("فشل رفع الصورة: " + error.message);
-    const { data } = supabase.storage.from(SCREENSHOT_BUCKET).getPublicUrl(path);
-    uploaded.push(data.publicUrl);
-  }
-  return uploaded;
-}
-
-async function saveOrder(e) {
-  e.preventDefault();
-  const btn = document.getElementById("saveWoBtn");
-  btn.disabled = true;
-
-  try {
-    const pType = document.getElementById("woPricingType").value;
-    const qty = Number(document.getElementById("woQty").value || 1);
-    const { lengthM, widthM } = getDimensionsInMeters();
-    const unitPrice = Number(document.getElementById("woUnitPrice").value || 0);
-
-    const calc = calculateWorkOrderPrice({
-      pricingType: pType,
-      quantity: qty,
-      lengthM,
-      widthM,
-      unitPrice,
+  wrap.querySelectorAll(".del-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.id;
+      if (!confirm("هل أنت متأكد من حذف المهمة؟")) return;
+      const { error } = await supabase.from("work_order_tasks").delete().eq("id", id);
+      if (error) return showMsg("تعذر حذف المهمة: " + error.message, true);
+      await logAudit(profile, "حذف مهمة أمر شغل", "work_order_tasks", id, { work_order_id: woId });
+      await loadTasks();
     });
-
-    const manualNum = document.getElementById("woNumber").value.trim();
-    const autoCode = document.getElementById("woAutoCode").value.trim() || generateAutoCode();
-
-    const payload = {
-      project_id: document.getElementById("woProjectId").value,
-      wo_number: autoCode,
-      maquette_code: manualNum || null,
-      pricing_item_id: document.getElementById("woPricingItemId").value || null,
-      item_name: document.getElementById("woItemName").value.trim(),
-      pricing_type: pType,
-      quantity: qty,
-      length_m: lengthM,
-      width_m: widthM,
-      measured_meters: calc.measuredMeters,
-      unit_price: unitPrice,
-      total_price: calc.totalPrice,
-      description: document.getElementById("woDescription").value.trim(),
-      delivery_date: document.getElementById("woDeliveryDate").value || null,
-      updated_at: new Date().toISOString(),
-    };
-
-    let woId = editId;
-    if (editId) {
-      const { error } = await supabase.from("work_orders").update(payload).eq("id", editId);
-      if (error) throw error;
-    } else {
-      payload.status = "new";
-      payload.created_by = ctx.profile.id;
-      const { data, error } = await supabase.from("work_orders").insert(payload).select().single();
-      if (error) throw error;
-      woId = data.id;
-
-      const stageRows = DEFAULT_STAGES.map((st) => ({
-        work_order_id: woId,
-        stage_name: st.stage_name,
-        department: st.department,
-        stage_order: st.stage_order,
-        status: "pending",
-      }));
-      await supabase.from("work_order_stages").insert(stageRows);
-    }
-
-    const newUrls = await uploadPendingScreenshots(woId);
-    const finalUrls = [...existingUrls, ...newUrls];
-    await supabase.from("work_orders").update({ screenshot_urls: finalUrls }).eq("id", woId);
-
-    await logAudit(
-      ctx.profile,
-      editId ? "تعديل أمر شغل" : "إنشاء أمر شغل",
-      "work_orders",
-      woId,
-      {
-        wo_number: payload.wo_number,
-        maquette_code: payload.maquette_code,
-        item_name: payload.item_name,
-      }
-    );
-
-    window.location.href = "./work-orders.html";
-  } catch (err) {
-    showMsg(err.message || "حدث خطأ أثناء الحفظ", true);
-    btn.disabled = false;
-  }
-}
-
-async function loadData() {
-  const [{ data: pr }, { data: pc }, { data: wos }] = await Promise.all([
-    supabase.from("projects").select("id, code, title, client_name").order("created_at", { ascending: false }),
-    supabase.from("pricing_items").select("*").eq("is_active", true).order("name"),
-    supabase.from("work_orders").select("id, wo_number"),
-  ]);
-
-  pricingItems = pc || [];
-  existingCodes = (wos || []).map((x) => x.wo_number);
-
-  document.getElementById("woProjectId").innerHTML = (pr || [])
-    .map((p) => `<option value="${p.id}">${p.code} — ${p.title} (${p.client_name})</option>`)
-    .join("");
-
-  document.getElementById("woPricingItemId").innerHTML =
-    `<option value="">-- اختيار من الخامات / التسعير --</option>` +
-    pricingItems
-      .map(
-        (i) =>
-          `<option value="${i.id}">${i.name} (${PRICING_TYPE_LABELS[i.pricing_type] || i.pricing_type} - ${i.unit_price})</option>`
-      )
-      .join("");
-
-  if (editId) {
-    const { data: wo } = await supabase.from("work_orders").select("*").eq("id", editId).single();
-    if (wo) {
-      const resolvedCode = wo.wo_number || generateAutoCode();
-      document.getElementById("woFormTitle").textContent = `تعديل أمر الشغل: ${resolvedCode}`;
-      document.getElementById("editingWoId").value = wo.id;
-      document.getElementById("woAutoCode").value = resolvedCode;
-      document.getElementById("woNumber").value = wo.maquette_code || "";
-      document.getElementById("woProjectId").value = wo.project_id;
-      document.getElementById("woPricingItemId").value = wo.pricing_item_id || "";
-      document.getElementById("woItemName").value = wo.item_name || "";
-      document.getElementById("woPricingType").value = wo.pricing_type || "piece";
-      document.getElementById("woQty").value = wo.quantity || 1;
-      document.getElementById("woLength").value = wo.length_m ? Number(wo.length_m) * 100 : "";
-      document.getElementById("woWidth").value = wo.width_m ? Number(wo.width_m) * 100 : "";
-      document.getElementById("woUnitPrice").value = wo.unit_price || 0;
-      document.getElementById("woDeliveryDate").value = wo.delivery_date || "";
-      document.getElementById("woDescription").value = wo.description || "";
-      existingUrls = Array.isArray(wo.screenshot_urls) ? [...wo.screenshot_urls] : [];
-      renderThumbs();
-    }
-  } else {
-    document.getElementById("woAutoCode").value = generateAutoCode();
-  }
-
-  recalcPrice();
+  });
 }
