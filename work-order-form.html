@@ -64,13 +64,13 @@
               </div>
 
               <div class="form-group">
-                <label>الطول (متر)</label>
-                <input id="woLength" type="number" step="0.01" min="0" placeholder="الطول" />
+                <label>الطول (سم)</label>
+                <input id="woLength" type="number" step="0.01" min="0" placeholder="الطول بالسم..." />
               </div>
 
               <div class="form-group">
-                <label>العرض (متر)</label>
-                <input id="woWidth" type="number" step="0.01" min="0" placeholder="العرض" />
+                <label>العرض (سم)</label>
+                <input id="woWidth" type="number" step="0.01" min="0" placeholder="العرض بالسم..." />
               </div>
 
               <div class="form-group price-only-field">
@@ -81,6 +81,7 @@
               <div class="form-group price-only-field">
                 <label>الإجمالي</label>
                 <input id="woTotalPrice" type="number" step="0.01" readonly style="font-weight:800;color:var(--success);" />
+                <small id="woMeasuredHint" style="display:block;margin-top:4px;color:var(--muted);"></small>
               </div>
 
               <div class="form-group">
