@@ -38,9 +38,11 @@ export function calculateWorkOrderPrice({ pricingType, quantity, lengthM, widthM
   }
 
   if (pricingType === "meter") {
-    const l = Number(lengthM || 0);
-    const w = Number(widthM || 0);
-    const meters = (l > 0 && w > 0 ? l * w : Math.max(l, w)) * qty;
+    const lCm = normalizeCm(lengthM);
+    const wCm = normalizeCm(widthM);
+    const lM = lCm / 100;
+    const wM = wCm / 100;
+    const meters = (lM > 0 && wM > 0 ? lM * wM : Math.max(lM, wM)) * qty;
     return {
       measuredMeters: Number(meters.toFixed(3)),
       totalPrice: Number((meters * price).toFixed(2)),
