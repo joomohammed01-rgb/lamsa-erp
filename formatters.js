@@ -1,30 +1,6 @@
-// دوال التنسيق وحسابات التسعير ومراحل التنفيذ لنظام لمسة
-
-export function formatMoney(val) {
-  const num = Number(val || 0);
-  return num.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }) + " ج.م";
-}
-
-export function formatNum(val, decimals = 2) {
-  const num = Number(val || 0);
-  return num.toLocaleString("en-US", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: decimals,
-  });
-}
-
-export function todayISO() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function toCm(val) {
+function normalizeCm(val) {
   const n = Number(val || 0);
-  if (!Number.isFinite(n) || n <= 0) return 0;
-  // إذا أدخل المستخدم القيمة بالمتر (مثل 1 أو 1.5 أو 2) نحولها للسم، وإذا كانت بالسم (مثل 50 أو 100 أو 200) تبقى كما هي
-  return n <= 10 ? n * 100 : n;
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 export function calculateWorkOrderPrice({ pricingType, quantity, lengthM, widthM, unitPrice }) {
@@ -32,8 +8,8 @@ export function calculateWorkOrderPrice({ pricingType, quantity, lengthM, widthM
   const qty = Math.max(0.001, Number(quantity || 1));
 
   if (pricingType === "letters_50cm") {
-    const dimA = toCm(lengthM);
-    const dimB = toCm(widthM);
+    const dimA = normalizeCm(lengthM);
+    const dimB = normalizeCm(widthM);
     const widthCm = Math.max(dimA, dimB);
     const heightCm = Math.min(dimA, dimB);
 
@@ -76,33 +52,3 @@ export function calculateWorkOrderPrice({ pricingType, quantity, lengthM, widthM
     totalPrice: Number((qty * price).toFixed(2)),
   };
 }
-
-export const ROLE_LABELS = {
-  owner: "صاحب الشركة",
-  accounting: "إدارة / حسابات",
-  warehouse: "مخزن",
-  technician: "فني / مهندس",
-};
-
-export const DEPT_LABELS = {
-  cutting: "تجهيز / تقطيع",
-  welding: "لحام",
-  painting: "دهان / تشطيب",
-  finishing: "فينش وتجميع",
-  general: "عام",
-};
-
-export const WO_STATUS_LABELS = {
-  new: "جديد",
-  in_progress: "قيد التنفيذ",
-  ready: "جاهز",
-  delivered: "تم التسليم",
-};
-
-export const DEFAULT_STAGES = [
-  { stage_name: "تجهيز / تقطيع", department: "cutting", stage_order: 1 },
-  { stage_name: "لحام", department: "welding", stage_order: 2 },
-  { stage_name: "دهان / تشطيب", department: "painting", stage_order: 3 },
-  { stage_name: "فينش وتجميع", department: "finishing", stage_order: 4 },
-  { stage_name: "جاهز للتسليم", department: "general", stage_order: 5 },
-];
