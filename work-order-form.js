@@ -5,6 +5,12 @@ import { calculateWorkOrderPrice, DEFAULT_STAGES } from "./formatters.js";
 const ctx = await initSession({ allowedRoles: ["owner", "accounting"], pageTitle: "إنشاء / تعديل أمر شغل" });
 const editId = new URLSearchParams(window.location.search).get("id") || "";
 
+const PRICING_TYPE_LABELS = {
+  piece: "بالقطعة",
+  meter: "بالمتر",
+  letters_50cm: "حروف بارزة (كل 50 سم)",
+};
+
 let pricingItems = [], existingCodes = [];
 let pendingFiles = [], existingUrls = [];
 
@@ -82,8 +88,8 @@ function bindEvents() {
     if (!document.getElementById("woItemName").value.trim()) {
       document.getElementById("woItemName").value = item.name;
     }
-    document.getElementById("woPricingType").value = item.pricing_type;
-    document.getElementById("woUnitPrice").value = item.unit_price;
+    document.getElementById("woPricingType").value = item.pricing_type || "piece";
+    document.getElementById("woUnitPrice").value = item.unit_price ?? 0;
     recalcPrice();
   });
 
@@ -208,7 +214,9 @@ async function loadData() {
 
   document.getElementById("woPricingItemId").innerHTML =
     `<option value="">-- اختيار من الخامات / التسعير --</option>` +
-    pricingItems.map((i) => `<option value="${i.id}">${i.name} (${i.pricing_type === "meter" ? "بالمتر" : "بالقطعة"} - ${i.unit_price})</option>`).join("");
+    pricingItems
+      .map((i) => `<option value="${i.id}">${i.name} (${PRICING_TYPE_LABELS[i.pricing_type] || i.pricing_type} - ${i.unit_price})</option>`)
+      .join("");
 
   if (editId) {
     const { data: wo } = await supabase.from("work_orders").select("*").eq("id", editId).single();
