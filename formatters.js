@@ -20,9 +20,47 @@ export function todayISO() {
   return new Date().toISOString().slice(0, 10);
 }
 
+function toCm(val) {
+  const n = Number(val || 0);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  // إذا أدخل المستخدم القيمة بالمتر (مثل 1 أو 1.5 أو 2) نحولها للسم، وإذا كانت بالسم (مثل 50 أو 100 أو 200) تبقى كما هي
+  return n <= 10 ? n * 100 : n;
+}
+
 export function calculateWorkOrderPrice({ pricingType, quantity, lengthM, widthM, unitPrice }) {
   const price = Number(unitPrice || 0);
   const qty = Math.max(0.001, Number(quantity || 1));
+
+  if (pricingType === "letters_50cm") {
+    const dimA = toCm(lengthM);
+    const dimB = toCm(widthM);
+    const widthCm = Math.max(dimA, dimB);
+    const heightCm = Math.min(dimA, dimB);
+
+    if (widthCm <= 0 && heightCm <= 0) {
+      return { measuredMeters: 0, totalPrice: 0 };
+    }
+
+    const effectiveWidthCm = widthCm > 0 ? widthCm : heightCm;
+    const effectiveHeightCm = heightCm > 0 ? heightCm : 50;
+    const steps50 = Math.max(1, Math.ceil(effectiveHeightCm / 50));
+
+    let calculatedCm = effectiveWidthCm;
+    if (steps50 === 2) {
+      calculatedCm = effectiveWidthCm;
+    } else if (steps50 === 3) {
+      calculatedCm = effectiveWidthCm + 50;
+    } else if (steps50 >= 4) {
+      calculatedCm = effectiveWidthCm * (steps50 - 2);
+    }
+
+    const meters = (calculatedCm / 100) * qty;
+    return {
+      measuredMeters: Number(meters.toFixed(3)),
+      totalPrice: Number((meters * price).toFixed(2)),
+    };
+  }
+
   if (pricingType === "meter") {
     const l = Number(lengthM || 0);
     const w = Number(widthM || 0);
@@ -32,6 +70,7 @@ export function calculateWorkOrderPrice({ pricingType, quantity, lengthM, widthM
       totalPrice: Number((meters * price).toFixed(2)),
     };
   }
+
   return {
     measuredMeters: 0,
     totalPrice: Number((qty * price).toFixed(2)),
