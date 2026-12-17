@@ -18,9 +18,6 @@ let profilesList = [];
 let profilesMap = {};
 
 const msgBox = document.getElementById("tasksMsg");
-const addForm = document.getElementById("addTaskForm");
-const taskWoSelect = document.getElementById("taskWorkOrder");
-const taskAssigneeSelect = document.getElementById("taskAssignee");
 const filterWoSelect = document.getElementById("filterWoSelect");
 const filterStatusSelect = document.getElementById("filterStatusSelect");
 const tableWrap = document.getElementById("tasksTableWrap");
@@ -51,16 +48,11 @@ async function loadMeta() {
     .map((w) => `<option value="${w.id}">${w.wo_number || "أمر شغل"} — ${w.item_name || ""}</option>`)
     .join("");
 
-  taskWoSelect.innerHTML = `<option value="">مهمة عامة / بدون أمر شغل</option>${woOptions}`;
   filterWoSelect.innerHTML = `<option value="">كل أوامر الشغل</option>${woOptions}`;
 
   if (initialWoId) {
-    taskWoSelect.value = initialWoId;
     filterWoSelect.value = initialWoId;
   }
-
-  taskAssigneeSelect.innerHTML = `<option value="">أي موظف / الفريق</option>` +
-    profilesList.map((p) => `<option value="${p.id}">${p.full_name}</option>`).join("");
 }
 
 async function loadTasks() {
@@ -200,34 +192,6 @@ function renderTasksTable() {
     });
   });
 }
-
-addForm?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const title = document.getElementById("taskTitle").value.trim();
-  const workOrderId = taskWoSelect.value || null;
-  const assignedTo = taskAssigneeSelect.value || null;
-  const notes = document.getElementById("taskNotes").value.trim() || null;
-
-  if (!title) return;
-
-  const { error } = await supabase.from("work_order_tasks").insert({
-    title,
-    work_order_id: workOrderId,
-    assigned_to: assignedTo,
-    notes,
-    created_by: profile?.id || null,
-  });
-
-  if (error) {
-    showMsg("تعذر إضافة المهمة: " + error.message, "error");
-    return;
-  }
-
-  document.getElementById("taskTitle").value = "";
-  document.getElementById("taskNotes").value = "";
-  showMsg("تمت إضافة المهمة بنجاح.", "success");
-  await loadTasks();
-});
 
 filterWoSelect?.addEventListener("change", renderTasksTable);
 filterStatusSelect?.addEventListener("change", renderTasksTable);
