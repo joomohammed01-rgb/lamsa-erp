@@ -48,6 +48,8 @@ body.print-a4-page {
   border-radius: 6px;
   padding: 10px 12px;
   margin-bottom: 14px;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .a4-box-title {
@@ -80,6 +82,11 @@ body.print-a4-page {
   margin-top: 6px;
 }
 
+.a4-table tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
 .a4-table th, .a4-table td {
   border: 1px solid #555;
   padding: 7px 10px;
@@ -95,6 +102,8 @@ body.print-a4-page {
   gap: 16px;
   margin-top: 24px;
   padding-top: 12px;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .sig-line {
