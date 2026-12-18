@@ -2,30 +2,26 @@ import { supabase } from "./config.js";
 import { initSession, logAudit } from "./auth-guard.js";
 
 const ctx = await initSession({
-  allowedRoles: ["owner", "accounting", "technician", "warehouse"],
-  pageTitle: "مهام أمر الشغل",
+  allowedRoles: ["owner", "accounting"],
+  pageTitle: "أمر شغل",
 });
 
-const profile = ctx?.profile || null;
-const isOwner = profile?.role === "owner";
-
 const params = new URLSearchParams(window.location.search);
-const woId = params.get("id") || "";
+const editId = params.get("id") || "";
+const presetProjectId = params.get("project_id") || "";
 
-const msgBox = document.getElementById("woTasksMsg");
-const woTitleEl = document.getElementById("woTitle");
-const woMetaEl = document.getElementById("woMeta");
-const addTaskLink = document.getElementById("addTaskLink");
-const wrap = document.getElementById("woTasksWrap");
-
-let tasks = [];
-let profilesMap = {};
+if (ctx) {
+  await loadProjectsSelect();
+  if (editId) await loadWorkOrder();
+  document.getElementById("woForm")?.addEventListener("submit", saveWorkOrder);
+}
 
 function showMsg(text, isErr = false) {
-  if (!msgBox) return;
-  msgBox.textContent = text;
-  msgBox.className = `alert-box ${isErr ? "alert-error" : "alert-ok"}`;
-  msgBox.style.display = "block";
+  const el = document.getElementById("woFormMsg");
+  if (!el) return;
+  el.textContent = text;
+  el.className = `alert-box ${isErr ? "alert-error" : "alert-ok"}`;
+  el.style.display = "block";
 }
 
 function escapeHtml(val) {
@@ -37,157 +33,117 @@ function escapeHtml(val) {
     .replace(/'/g, "&#39;");
 }
 
-if (!woId) {
-  showMsg("رقم أمر الشغل غير موجود.", true);
-  if (wrap) wrap.innerHTML = "";
-} else if (profile) {
-  if (addTaskLink) addTaskLink.href = `./add-task.html?wo_id=${encodeURIComponent(woId)}`;
-  await loadData();
-}
-
-async function loadData() {
-  const [{ data: wo, error: woErr }, { data: profs = [] }] = await Promise.all([
-    supabase.from("work_orders").select("*").eq("id", woId).maybeSingle(),
-    supabase.from("profiles").select("id, full_name"),
-  ]);
-
-  if (woErr || !wo) {
-    showMsg("تعذر العثور على أمر الشغل.", true);
-    return;
-  }
-
-  profilesMap = Object.fromEntries((profs || []).map((p) => [p.id, p.full_name]));
-
-  if (woTitleEl) {
-    woTitleEl.textContent = `مهام الأمر: ${wo.wo_number || "-"}`;
-  }
-  if (woMetaEl) {
-    woMetaEl.textContent = `البند: ${wo.item_name || "-"}`;
-  }
-
-  await loadTasks();
-}
-
-async function loadTasks() {
-  const { data, error } = await supabase
-    .from("work_order_tasks")
-    .select("*")
-    .eq("work_order_id", woId)
+async function loadProjectsSelect() {
+  const { data = [] } = await supabase
+    .from("projects")
+    .select("id, code, title, client_name")
     .order("created_at", { ascending: false });
 
-  if (error) {
-    showMsg("تعذر تحميل المهام: " + error.message, true);
-    return;
-  }
+  const sel = document.getElementById("woProjectId");
+  if (!sel) return;
 
-  tasks = data || [];
-  renderTable();
+  sel.innerHTML =
+    `<option value="">-- اختر المشروع --</option>` +
+    data
+      .map(
+        (p) =>
+          `<option value="${escapeHtml(p.id)}">${escapeHtml(p.code || "")} — ${escapeHtml(p.title || "")} (${escapeHtml(p.client_name || "")})</option>`
+      )
+      .join("");
+
+  if (presetProjectId) sel.value = presetProjectId;
 }
 
-function renderTable() {
-  if (!wrap) return;
+async function loadWorkOrder() {
+  const { data, error } = await supabase
+    .from("work_orders")
+    .select("*")
+    .eq("id", editId)
+    .single();
 
-  if (!tasks.length) {
-    wrap.innerHTML = `<p style="padding:18px;text-align:center;color:var(--muted);">لا توجد مهام مضافة لأمر الشغل هذا حتى الآن.</p>`;
+  if (error || !data) {
+    showMsg(error?.message || "تعذر تحميل أمر الشغل.", true);
     return;
   }
 
-  const rowsHtml = tasks
-    .map((t) => {
-      const executorName = escapeHtml(t.done_by_name || profilesMap[t.done_by] || "موظف");
-      const doneTime = t.done_at
-        ? ` <span class="ltr-code" style="font-size:0.78rem;color:var(--muted);">(${escapeHtml(new Date(t.done_at).toLocaleString("ar-EG"))})</span>`
-        : "";
+  const setVal = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.value = v ?? "";
+  };
 
-      const actionBtn = t.is_done
-        ? `<button type="button" class="btn btn-ghost btn-sm toggle-btn" data-id="${escapeHtml(t.id)}" data-done="0">إلغاء تم</button>`
-        : `<button type="button" class="btn btn-primary btn-sm toggle-btn" data-id="${escapeHtml(t.id)}" data-done="1">✓ تم</button>`;
+  setVal("woProjectId", data.project_id);
+  setVal("woNumber", data.wo_number);
+  setVal("woItemName", data.item_name);
+  setVal("woMaquetteCode", data.maquette_code);
+  setVal("woPricingType", data.pricing_type || "piece");
+  setVal("woQuantity", data.quantity ?? 1);
+  setVal("woLengthM", data.length_m ?? "");
+  setVal("woWidthM", data.width_m ?? "");
+  setVal("woTotalPrice", data.total_price ?? 0);
+  setVal("woDeliveryDate", data.delivery_date ? String(data.delivery_date).slice(0, 10) : "");
+  setVal("woDescription", data.description);
+}
 
-      const executorBadge = t.is_done
-        ? `<span class="badge badge-success">${executorName}</span>${doneTime}`
-        : `<span style="color:var(--muted);">لم يُنفّذ بعد</span>`;
+async function saveWorkOrder(e) {
+  e.preventDefault();
+  const btn = document.getElementById("saveWoBtn");
+  if (btn) btn.disabled = true;
 
-      const deleteBtn = isOwner
-        ? `<button type="button" class="btn btn-danger btn-sm del-btn" data-id="${escapeHtml(t.id)}">حذف</button>`
-        : "";
+  try {
+    const projectId = document.getElementById("woProjectId")?.value || "";
+    const woNumber = document.getElementById("woNumber")?.value.trim() || "";
+    const itemName = document.getElementById("woItemName")?.value.trim() || "";
+    const maquetteCode = document.getElementById("woMaquetteCode")?.value.trim() || "";
+    const pricingType = document.getElementById("woPricingType")?.value || "piece";
+    const quantity = Number(document.getElementById("woQuantity")?.value || 1);
+    const lengthM = Number(document.getElementById("woLengthM")?.value || 0) || null;
+    const widthM = Number(document.getElementById("woWidthM")?.value || 0) || null;
+    const measuredMeters =
+      lengthM && widthM ? Number((lengthM * widthM * Math.max(1, quantity)).toFixed(2)) : null;
+    const totalPrice = Number(document.getElementById("woTotalPrice")?.value || 0);
+    const deliveryDate = document.getElementById("woDeliveryDate")?.value || null;
+    const description = document.getElementById("woDescription")?.value.trim() || "";
 
-      return `
-        <tr>
-          <td>
-            <div style="font-weight:700;">${escapeHtml(t.title)}</div>
-            ${t.notes ? `<div style="font-size:0.82rem;color:var(--muted);">${escapeHtml(t.notes)}</div>` : ""}
-          </td>
-          <td>
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              ${actionBtn}
-              <span>${executorBadge}</span>
-              ${deleteBtn}
-            </div>
-          </td>
-        </tr>
-      `;
-    })
-    .join("");
+    if (!projectId || !itemName) {
+      throw new Error("برجاء اختيار المشروع وإدخال اسم البند / أمر الشغل.");
+    }
 
-  wrap.innerHTML = `
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>المهمة</th>
-            <th>تم التنفيذ / المنفّذ</th>
-          </tr>
-        </thead>
-        <tbody>${rowsHtml}</tbody>
-      </table>
-    </div>
-  `;
+    const payload = {
+      project_id: projectId,
+      wo_number: woNumber || `WO-${Date.now().toString().slice(-6)}`,
+      item_name: itemName,
+      maquette_code: maquetteCode || null,
+      pricing_type: pricingType,
+      quantity,
+      length_m: lengthM,
+      width_m: widthM,
+      measured_meters: measuredMeters,
+      total_price: totalPrice,
+      delivery_date: deliveryDate,
+      description: description || null,
+      updated_at: new Date().toISOString(),
+    };
 
-  wrap.querySelectorAll(".toggle-btn").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const id = btn.dataset.id;
-      const nextDone = btn.dataset.done === "1";
+    if (editId) {
+      const { error } = await supabase.from("work_orders").update(payload).eq("id", editId);
+      if (error) throw error;
+      await logAudit(ctx.profile, "تعديل أمر شغل", "work_orders", editId, {
+        wo_number: payload.wo_number,
+        item_name: itemName,
+      });
+    } else {
+      payload.created_by = ctx.profile.id;
+      const { data, error } = await supabase.from("work_orders").insert(payload).select().single();
+      if (error) throw error;
+      await logAudit(ctx.profile, "إضافة أمر شغل", "work_orders", data.id, {
+        wo_number: payload.wo_number,
+        item_name: itemName,
+      });
+    }
 
-      const payload = nextDone
-        ? {
-            is_done: true,
-            done_by: profile?.id || null,
-            done_by_name: profile?.full_name || "",
-            done_at: new Date().toISOString(),
-          }
-        : {
-            is_done: false,
-            done_by: null,
-            done_by_name: null,
-            done_at: null,
-          };
-
-      const { error } = await supabase.from("work_order_tasks").update(payload).eq("id", id);
-      if (error) return showMsg("تعذر تحديث المهمة: " + error.message, true);
-
-      await logAudit(
-        profile,
-        nextDone ? "تنفيذ مهمة أمر شغل" : "إلغاء تنفيذ مهمة",
-        "work_order_tasks",
-        id,
-        {
-          work_order_id: woId,
-          actor_name: profile?.full_name,
-        }
-      );
-
-      await loadTasks();
-    });
-  });
-
-  wrap.querySelectorAll(".del-btn").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const id = btn.dataset.id;
-      if (!confirm("هل أنت متأكد من حذف المهمة؟")) return;
-      const { error } = await supabase.from("work_order_tasks").delete().eq("id", id);
-      if (error) return showMsg("تعذر حذف المهمة: " + error.message, true);
-      await logAudit(profile, "حذف مهمة أمر شغل", "work_order_tasks", id, { work_order_id: woId });
-      await loadTasks();
-    });
-  });
+    window.location.href = "./work-orders.html";
+  } catch (err) {
+    showMsg(err.message || "حدث خطأ أثناء حفظ أمر الشغل", true);
+    if (btn) btn.disabled = false;
+  }
 }
