@@ -28,6 +28,15 @@ function showMsg(text, isErr = false) {
   msgBox.style.display = "block";
 }
 
+function escapeHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 if (!woId) {
   showMsg("رقم أمر الشغل غير موجود.", true);
   if (wrap) wrap.innerHTML = "";
@@ -79,33 +88,33 @@ function renderTable() {
   if (!wrap) return;
 
   if (!tasks.length) {
-    wrap.innerHTML = `<p style="padding:18px;text-align:center;color:var(--muted);">لا توجد مهام مضافة لأمر الشغل ده حتى الآن.</p>`;
+    wrap.innerHTML = `<p style="padding:18px;text-align:center;color:var(--muted);">لا توجد مهام مضافة لأمر الشغل هذا حتى الآن.</p>`;
     return;
   }
 
   const rowsHtml = tasks.map((t) => {
-    const executorName = t.done_by_name || profilesMap[t.done_by] || "موظف";
+    const executorName = escapeHtml(t.done_by_name || profilesMap[t.done_by] || "موظف");
     const doneTime = t.done_at
-      ? ` <span class="ltr-code" style="font-size:0.78rem;color:var(--muted);">(${new Date(t.done_at).toLocaleString("ar-EG")})</span>`
+      ? ` <span class="ltr-code" style="font-size:0.78rem;color:var(--muted);">(${escapeHtml(new Date(t.done_at).toLocaleString("ar-EG"))})</span>`
       : "";
 
     const actionBtn = t.is_done
-      ? `<button type="button" class="btn btn-ghost btn-sm toggle-btn" data-id="${t.id}" data-done="0">إلغاء تم</button>`
-      : `<button type="button" class="btn btn-primary btn-sm toggle-btn" data-id="${t.id}" data-done="1">✓ تم</button>`;
+      ? `<button type="button" class="btn btn-ghost btn-sm toggle-btn" data-id="${escapeHtml(t.id)}" data-done="0">إلغاء تم</button>`
+      : `<button type="button" class="btn btn-primary btn-sm toggle-btn" data-id="${escapeHtml(t.id)}" data-done="1">✓ تم</button>`;
 
     const executorBadge = t.is_done
       ? `<span class="badge badge-success">${executorName}</span>${doneTime}`
       : `<span style="color:var(--muted);">لم يُنفّذ بعد</span>`;
 
     const deleteBtn = isOwner
-      ? `<button type="button" class="btn btn-danger btn-sm del-btn" data-id="${t.id}">حذف</button>`
+      ? `<button type="button" class="btn btn-danger btn-sm del-btn" data-id="${escapeHtml(t.id)}">حذف</button>`
       : "";
 
     return `
       <tr>
         <td>
-          <div style="font-weight:700;">${t.title}</div>
-          ${t.notes ? `<div style="font-size:0.82rem;color:var(--muted);">${t.notes}</div>` : ""}
+          <div style="font-weight:700;">${escapeHtml(t.title)}</div>
+          ${t.notes ? `<div style="font-size:0.82rem;color:var(--muted);">${escapeHtml(t.notes)}</div>` : ""}
         </td>
         <td>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -169,6 +178,7 @@ function renderTable() {
       if (!confirm("هل أنت متأكد من حذف المهمة؟")) return;
       const { error } = await supabase.from("work_order_tasks").delete().eq("id", id);
       if (error) return showMsg("تعذر حذف المهمة: " + error.message, true);
+      await logAudit(profile, "حذف مهمة أمر شغل", "work_order_tasks", id, { work_order_id: woId });
       await loadTasks();
     });
   });
