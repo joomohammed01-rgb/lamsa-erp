@@ -1,1 +1,35 @@
 
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>الموردون — نظام شركة لمسة</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./assets/css/main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="content-container">
+        <div id="suppliersMsg" class="alert-box" style="display:none;"></div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">الموردون</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <input id="supplierSearch" placeholder="بحث..." style="max-width:220px;" />
+              <button id="addSupplierBtn" type="button" class="btn btn-primary">+ إضافة مورد</button>
+            </div>
+          </div>
+
+          <div id="suppliersTableWrap"></div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="./assets/js/suppliers.js"></script>
+</body>
+</html>
