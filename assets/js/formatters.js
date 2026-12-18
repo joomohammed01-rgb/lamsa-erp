@@ -21,6 +21,12 @@ export const DEFAULT_STAGES = [
   { stage_name: "جاهز للتسليم", department: "ready", stage_order: 5 },
 ];
 
+export function todayISO() {
+  const now = new Date();
+  const offsetMs = now.getTimezoneOffset() * 60000;
+  return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+}
+
 export function formatMoney(value, currency = "ج.م") {
   const num = Number(value || 0);
   const safeNum = Number.isFinite(num) ? num : 0;
