@@ -9,11 +9,11 @@
 </head>
 <body>
   <div class="app-shell">
-    <aside id="sidebar" class="sidebar"></aside>
+    <aside id="sidebar" class="sidebar" aria-label="القائمة الجانبية"></aside>
     <div class="main-area">
       <header id="topbar" class="topbar"></header>
       <main class="content-container">
-        <div id="txFormMsg" class="alert-box" style="display:none;"></div>
+        <div id="txFormMsg" class="alert-box" role="alert" aria-live="polite" style="display:none;"></div>
 
         <div class="panel">
           <div class="panel-header">
@@ -21,19 +21,19 @@
             <a href="./treasury.html" class="btn btn-ghost btn-sm">رجوع إلى القائمة</a>
           </div>
 
-          <form id="treasuryForm">
+          <form id="treasuryForm" novalidate>
             <div class="form-grid">
               <div class="form-group">
-                <label>الاتجاه *</label>
-                <select id="txDirection" required>
+                <label for="txDirection">الاتجاه *</label>
+                <select id="txDirection" name="direction" required>
                   <option value="in">داخل (إيداع)</option>
                   <option value="out">خارج (مصروف)</option>
                 </select>
               </div>
 
               <div class="form-group">
-                <label>التصنيف *</label>
-                <select id="txCategory" required>
+                <label for="txCategory">التصنيف *</label>
+                <select id="txCategory" name="category" required>
                   <option value="vault_deposit">إيداع خزينة</option>
                   <option value="client_collection">تحصيل عميل</option>
                   <option value="general_expense">مصروف عام</option>
@@ -43,29 +43,44 @@
               </div>
 
               <div class="form-group">
-                <label>المبلغ *</label>
-                <input id="txAmount" type="number" step="0.01" min="0.01" required placeholder="0.00" />
+                <label for="txAmount">المبلغ *</label>
+                <input
+                  id="txAmount"
+                  name="amount"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  inputmode="decimal"
+                  required
+                  placeholder="0.00"
+                />
               </div>
 
               <div class="form-group" id="clientLinkGroup" style="display:none;">
-                <label>أسماء العملاء</label>
-                <select id="txClientId"></select>
+                <label for="txClientId">أسماء العملاء</label>
+                <select id="txClientId" name="client_id"></select>
               </div>
 
               <div class="form-group" id="woLinkGroup" style="display:none;">
-                <label>أوامر الشغل</label>
-                <select id="txWorkOrderId"></select>
+                <label for="txWorkOrderId">أوامر الشغل</label>
+                <select id="txWorkOrderId" name="work_order_id"></select>
               </div>
             </div>
 
             <div class="form-group" style="margin-top:14px;">
-              <label>البيان *</label>
-              <textarea id="txDescription" rows="3" required placeholder="اكتب بيان الحركة المالية..."></textarea>
+              <label for="txDescription">البيان *</label>
+              <textarea
+                id="txDescription"
+                name="description"
+                rows="3"
+                required
+                placeholder="اكتب بيان الحركة المالية..."
+              ></textarea>
             </div>
 
             <div class="form-group" style="margin-top:14px;">
-              <label>أضيف في صورة الفاتورة</label>
-              <input id="txInvoiceFile" type="file" accept="image/*" />
+              <label for="txInvoiceFile">صورة الفاتورة (اختياري)</label>
+              <input id="txInvoiceFile" name="invoice_file" type="file" accept="image/*" />
             </div>
 
             <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
