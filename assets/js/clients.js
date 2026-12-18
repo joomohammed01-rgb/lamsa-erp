@@ -1,3 +1,9 @@
+import { supabase } from "./config.js";
+import { initSession, logAudit } from "./auth-guard.js";
+
+let allClients = [];
+let sessionCtx = null;
+
 function escapeHtml(val) {
   return String(val ?? "")
     .replace(/&/g, "&amp;")
@@ -5,6 +11,27 @@ function escapeHtml(val) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function showMessage(message, type = "info") {
+  const box = document.getElementById("clientMsg");
+  if (!box) return;
+  box.textContent = message;
+  box.className = `alert-box alert-${type}`;
+  box.style.display = "block";
+}
+
+function clearMessage() {
+  const box = document.getElementById("clientMsg");
+  if (!box) return;
+  box.textContent = "";
+  box.style.display = "none";
+}
+
+function formatClientType(type) {
+  if (type === "manufacturing") return "تصنيع";
+  if (type === "full_product") return "منتج كامل";
+  return type || "-";
 }
 
 function renderClientsTable(rows = []) {
@@ -20,7 +47,7 @@ function renderClientsTable(rows = []) {
             <tr>
               <td class="ltr-code"><strong>${escapeHtml(c.code || "-")}</strong></td>
               <td>${escapeHtml(c.name || "-")}</td>
-              <td>${escapeHtml(c.client_type || "-")}</td>
+              <td>${escapeHtml(formatClientType(c.client_type))}</td>
               <td class="ltr-code">${escapeHtml(c.phone || "-")}</td>
               <td class="ltr-code">${escapeHtml(c.email || "-")}</td>
               <td>
@@ -56,4 +83,88 @@ function renderClientsTable(rows = []) {
       </table>
     </div>
   `;
+}
+
+function applyFilter() {
+  const q = (document.getElementById("clientSearch")?.value || "").trim().toLowerCase();
+  if (!q) {
+    renderClientsTable(allClients);
+    return;
+  }
+
+  const filtered = allClients.filter((c) => {
+    const haystack = [
+      c.code,
+      c.name,
+      c.client_type,
+      formatClientType(c.client_type),
+      c.phone,
+      c.email,
+      c.company_name,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+
+  renderClientsTable(filtered);
+}
+
+async function loadClients() {
+  clearMessage();
+  const wrap = document.getElementById("clientsTableWrap");
+  if (wrap) {
+    wrap.innerHTML = `<div style="color:var(--muted);padding:14px;">جاري تحميل العملاء...</div>`;
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from("clients")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      showMessage(`تعذر تحميل قائمة العملاء: ${error.message}`, "error");
+      renderClientsTable([]);
+      return;
+    }
+
+    allClients = Array.isArray(data) ? data : [];
+    applyFilter();
+  } catch (err) {
+    showMessage(`حدث خطأ غير متوقع أثناء تحميل العملاء: ${err?.message || err}`, "error");
+    renderClientsTable([]);
+  }
+}
+
+window.__editClient = (id) => {
+  window.location.href = `./client-form.html?id=${encodeURIComponent(id)}`;
+};
+
+window.__deleteClient = async (id, name) => {
+  const confirmed = window.confirm(`هل أنت متأكد من حذف العميل "${name || id}"؟`);
+  if (!confirmed) return;
+
+  clearMessage();
+  const { error } = await supabase.from("clients").delete().eq("id", id);
+  if (error) {
+    showMessage(`تعذر حذف العميل: ${error.message}`, "error");
+    return;
+  }
+
+  await logAudit(sessionCtx?.profile, "delete", "client", id, { name });
+  showMessage("تم حذف العميل بنجاح.", "success");
+  await loadClients();
+};
+
+const ctx = await initSession({
+  allowedRoles: ["owner", "accounting"],
+  pageTitle: "العملاء",
+});
+
+if (ctx) {
+  sessionCtx = ctx;
+  document.getElementById("clientSearch")?.addEventListener("input", applyFilter);
+  await loadClients();
 }
