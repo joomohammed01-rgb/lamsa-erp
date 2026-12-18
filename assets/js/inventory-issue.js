@@ -68,14 +68,17 @@ async function submitIssue(e) {
       .eq("id", item.id);
     if (updErr) throw updErr;
 
-    await supabase.from("inventory_transactions").insert({
+    const { error: txErr } = await supabase.from("inventory_transactions").insert({
       item_id: item.id,
       work_order_id: woId,
       tx_type: "issue",
       quantity: issueQty,
       notes: notes || null,
       created_by: ctx.profile.id,
-    }).catch(() => {});
+    });
+    if (txErr) {
+      console.warn("inventory_transactions insert warning:", txErr.message);
+    }
 
     await logAudit(ctx.profile, "صرف صنف من المخزن", "inventory_items", item.id, {
       name: item.name,
