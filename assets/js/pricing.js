@@ -28,6 +28,15 @@ function showMsg(text, isErr = false) {
   el.style.display = "block";
 }
 
+function escapeHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 async function loadProducts() {
   const { data, error } = await supabase.from("pricing_items").select("*").order("name", { ascending: true });
   if (error) {
@@ -62,19 +71,23 @@ function renderTable() {
   if (!wrap) return;
 
   const rowsHtml = filtered.length
-    ? filtered.map((p) => `
-        <tr>
-          <td><strong>${p.name || "-"}</strong></td>
-          <td>${TYPE_LABELS[p.pricing_type] || p.pricing_type || "-"}</td>
-          <td style="font-weight:700;color:var(--success);">${formatMoney(p.unit_price || 0)}</td>
-          <td>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              ${canManage ? `<a class="btn btn-ghost btn-sm" href="./pricing-form.html?id=${p.id}">تعديل</a>` : ""}
-              ${canManage ? `<button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteProduct('${p.id}', '${p.name || ""}')">حذف</button>` : ""}
-            </div>
-          </td>
-        </tr>
-      `).join("")
+    ? filtered.map((p) => {
+        const safeJsId = JSON.stringify(String(p.id || ""));
+        const safeJsName = JSON.stringify(String(p.name || ""));
+        return `
+          <tr>
+            <td><strong>${escapeHtml(p.name || "-")}</strong></td>
+            <td>${escapeHtml(TYPE_LABELS[p.pricing_type] || p.pricing_type || "-")}</td>
+            <td style="font-weight:700;color:var(--success);">${formatMoney(p.unit_price || 0)}</td>
+            <td>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${canManage ? `<a class="btn btn-ghost btn-sm" href="./pricing-form.html?id=${encodeURIComponent(p.id)}">تعديل</a>` : ""}
+                ${canManage ? `<button type="button" class="btn btn-danger btn-sm" onclick='window.__deleteProduct(${safeJsId}, ${safeJsName})'>حذف</button>` : ""}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("")
     : `
       <tr>
         <td colspan="4" style="text-align:center;color:var(--muted);padding:18px;">لا توجد منتجات مسجلة في كتالوج التسعير.</td>
