@@ -2,7 +2,11 @@ import { supabase } from "./config.js";
 import { initSession, logAudit } from "./auth-guard.js";
 import { DEPT_LABELS } from "./formatters.js";
 
-const ctx = await initSession({ allowedRoles: ["owner"], pageTitle: "المستخدمين" });
+const ctx = await initSession({
+  allowedRoles: ["owner"],
+  pageTitle: "المستخدمين",
+});
+
 let usersList = [];
 
 const ROLE_LABELS = {
@@ -34,17 +38,28 @@ function showMsg(text, isErr = false) {
   el.style.display = "block";
 }
 
+function escapeHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function renderPermissionsMatrix() {
   const tbody = document.getElementById("permsMatrixBody");
   if (!tbody) return;
-  tbody.innerHTML = PERM_SECTIONS.map((sec) => `
+  tbody.innerHTML = PERM_SECTIONS.map(
+    (sec) => `
     <tr>
-      <td><strong>${sec.label}</strong></td>
+      <td><strong>${escapeHtml(sec.label)}</strong></td>
       <td><input type="checkbox" data-perm="${sec.key}:view" style="width:auto;" /></td>
       <td><input type="checkbox" data-perm="${sec.key}:edit" style="width:auto;" /></td>
       <td><input type="checkbox" data-perm="${sec.key}:delete" style="width:auto;" /></td>
     </tr>
-  `).join("");
+  `
+  ).join("");
 }
 
 function collectPermissions() {
@@ -75,13 +90,13 @@ function bindEvents() {
 async function createEmployeeAccount(e) {
   e.preventDefault();
   const btn = document.getElementById("saveEmpBtn");
-  btn.disabled = true;
+  if (btn) btn.disabled = true;
 
   try {
-    const fullName = document.getElementById("empName").value.trim();
-    const phone = document.getElementById("empPhone").value.trim();
-    const password = document.getElementById("empPassword").value;
-    const department = document.getElementById("empDept").value;
+    const fullName = document.getElementById("empName")?.value.trim() || "";
+    const phone = document.getElementById("empPhone")?.value.trim() || "";
+    const password = document.getElementById("empPassword")?.value || "";
+    const department = document.getElementById("empDept")?.value || "general";
     const permissions = collectPermissions();
 
     if (!fullName || !phone || !password) {
@@ -94,9 +109,10 @@ async function createEmployeeAccount(e) {
     }
 
     const role = department === "accounting" ? "accounting" : "technician";
-    const userId = (typeof crypto !== "undefined" && crypto.randomUUID)
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+    const userId =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
 
     const profilePayload = {
       id: userId,
@@ -117,33 +133,49 @@ async function createEmployeeAccount(e) {
 
     if (profErr) throw profErr;
 
-    await logAudit(ctx.profile, "إضافة موظف", "profiles", savedProf?.id || userId, {
-      full_name: fullName,
-      phone,
-      department,
-    });
+    await logAudit(
+      ctx.profile,
+      "إضافة موظف",
+      "profiles",
+      savedProf?.id || userId,
+      {
+        full_name: fullName,
+        phone,
+        department,
+      }
+    );
 
     showMsg("تم إضافة الموظف وحفظ صلاحياته بنجاح، ويمكنه تسجيل الدخول الآن.");
-    document.getElementById("userForm").reset();
-    document.getElementById("createUserPanel").style.display = "none";
+    document.getElementById("userForm")?.reset();
+    const panel = document.getElementById("createUserPanel");
+    if (panel) panel.style.display = "none";
     await loadUsers();
   } catch (err) {
     showMsg(err.message || "حدث خطأ أثناء إضافة الموظف", true);
   } finally {
-    btn.disabled = false;
+    if (btn) btn.disabled = false;
   }
 }
 
 window.__toggleUserActive = async (userId, currentActive, fullName) => {
   if (!userId) return;
   const nextActive = !currentActive;
-  const { error } = await supabase.from("profiles").update({ is_active: nextActive }).eq("id", userId);
+  const { error } = await supabase
+    .from("profiles")
+    .update({ is_active: nextActive })
+    .eq("id", userId);
   if (error) return showMsg(error.message, true);
 
-  await logAudit(ctx.profile, nextActive ? "تفعيل حساب موظف" : "إيقاف حساب موظف", "profiles", userId, {
-    full_name: fullName,
-    is_active: nextActive,
-  });
+  await logAudit(
+    ctx.profile,
+    nextActive ? "تفعيل حساب موظف" : "إيقاف حساب موظف",
+    "profiles",
+    userId,
+    {
+      full_name: fullName,
+      is_active: nextActive,
+    }
+  );
   showMsg(nextActive ? "تم تفعيل الحساب." : "تم إيقاف الحساب.");
   await loadUsers();
 };
@@ -158,7 +190,9 @@ window.__deleteUserProfile = async (userId, fullName) => {
   const { error } = await supabase.from("profiles").delete().eq("id", userId);
   if (error) return showMsg(error.message, true);
 
-  await logAudit(ctx.profile, "حذف حساب موظف", "profiles", userId, { full_name: fullName });
+  await logAudit(ctx.profile, "حذف حساب موظف", "profiles", userId, {
+    full_name: fullName,
+  });
   showMsg("تم حذف الموظف.");
   await loadUsers();
 };
@@ -183,25 +217,28 @@ function renderUsersTable() {
   if (!wrap) return;
 
   const rowsHtml = usersList.length
-    ? usersList.map((u) => {
-        const active = u.is_active !== false;
-        const safeName = String(u.full_name || "").replace(/'/g, "\\'");
-        return `
+    ? usersList
+        .map((u) => {
+          const active = u.is_active !== false;
+          const jsId = JSON.stringify(String(u.id || ""));
+          const jsName = JSON.stringify(String(u.full_name || ""));
+          return `
           <tr>
-            <td><strong>${u.full_name || "-"}</strong></td>
-            <td class="ltr-code">${u.phone || "-"}</td>
-            <td>${ROLE_LABELS[u.role] || u.role || "-"}</td>
-            <td>${DEPT_LABELS[u.department] || u.department || "-"}</td>
+            <td><strong>${escapeHtml(u.full_name || "-")}</strong></td>
+            <td class="ltr-code">${escapeHtml(u.phone || "-")}</td>
+            <td>${escapeHtml(ROLE_LABELS[u.role] || u.role || "-")}</td>
+            <td>${escapeHtml(DEPT_LABELS[u.department] || u.department || "-")}</td>
             <td><span class="badge ${active ? "badge-success" : "badge-muted"}">${active ? "نشط" : "متوقف"}</span></td>
             <td>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="btn btn-ghost btn-sm" onclick="window.__toggleUserActive('${u.id}', ${active}, '${safeName}')">${active ? "إيقاف" : "تفعيل"}</button>
-                <button type="button" class="btn btn-danger btn-sm" onclick="window.__deleteUserProfile('${u.id}', '${safeName}')">حذف</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick='window.__toggleUserActive(${jsId}, ${Boolean(active)}, ${jsName})'>${active ? "إيقاف" : "تفعيل"}</button>
+                <button type="button" class="btn btn-danger btn-sm" onclick='window.__deleteUserProfile(${jsId}, ${jsName})'>حذف</button>
               </div>
             </td>
           </tr>
         `;
-      }).join("")
+        })
+        .join("")
     : `
       <tr>
         <td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">لا يوجد مستخدمون مسجلون.</td>
