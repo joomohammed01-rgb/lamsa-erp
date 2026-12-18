@@ -16,38 +16,33 @@
 
         <div class="panel">
           <div class="panel-header">
-            <h2 class="panel-title">إضافة مهمة جديدة</h2>
-            <a id="backBtn" class="btn btn-ghost" href="./tasks.html">رجوع</a>
+            <h2 class="panel-title" id="taskFormTitle">إضافة مهمة جديدة</h2>
+            <a id="backTaskBtn" href="./tasks.html" class="btn btn-ghost btn-sm">رجوع</a>
           </div>
 
-          <form id="addTaskForm" style="display:grid;gap:14px;max-width:650px;">
-            <div>
-              <label for="taskTitle">عنوان المهمة *</label>
-              <input id="taskTitle" type="text" required placeholder="مثال: تجهيز طباعة / مراجعة مقاسات / تركيب" />
+          <form id="addTaskForm">
+            <div class="form-grid">
+              <div class="form-group">
+                <label>عنوان المهمة *</label>
+                <input id="taskTitle" required placeholder="مثال: تجهيز طباعة / مراجعة مقاسات / تركيب" />
+              </div>
+
+              <div class="form-group">
+                <label>الموظف المسؤول (اختياري)</label>
+                <select id="taskAssignedTo">
+                  <option value="">الكل / أي موظف</option>
+                </select>
+              </div>
             </div>
 
-            <div>
-              <label for="taskWorkOrder">أمر الشغل (اختياري)</label>
-              <select id="taskWorkOrder">
-                <option value="">مهمة عامة / بدون أمر شغل</option>
-              </select>
-            </div>
-
-            <div>
-              <label for="taskAssignee">الموظف المسؤول (اختياري)</label>
-              <select id="taskAssignee">
-                <option value="">الكل / أي موظف</option>
-              </select>
-            </div>
-
-            <div>
-              <label for="taskNotes">ملاحظات</label>
+            <div class="form-group" style="margin-top:14px;">
+              <label>ملاحظات</label>
               <textarea id="taskNotes" rows="3" placeholder="تفاصيل إضافية..."></textarea>
             </div>
 
-            <div style="display:flex;gap:10px;flex-wrap:wrap;">
-              <button type="submit" class="btn btn-primary">حفظ المهمة</button>
-              <a id="cancelBtn" class="btn btn-ghost" href="./tasks.html">إلغاء</a>
+            <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
+              <button id="saveTaskBtn" type="submit" class="btn btn-primary">حفظ المهمة</button>
+              <a id="cancelTaskBtn" href="./tasks.html" class="btn btn-ghost">إلغاء</a>
             </div>
           </form>
         </div>
