@@ -3,7 +3,41 @@ function normalizeCm(val) {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
-export function calculateWorkOrderPrice({ pricingType, quantity, lengthM, widthM, unitPrice }) {
+export const DEPT_LABELS = {
+  general: "عام",
+  cutting: "تجهيز / تقطيع",
+  welding: "لحام",
+  painting: "دهان / تشطيب",
+  finishing: "فينش وتجميع",
+  ready: "جاهز للتسليم",
+  accounting: "محاسبة",
+};
+
+export const DEFAULT_STAGES = [
+  { stage_name: "تجهيز / تقطيع", department: "cutting", stage_order: 1 },
+  { stage_name: "لحام", department: "welding", stage_order: 2 },
+  { stage_name: "دهان / تشطيب", department: "painting", stage_order: 3 },
+  { stage_name: "فينش وتجميع", department: "finishing", stage_order: 4 },
+  { stage_name: "جاهز للتسليم", department: "ready", stage_order: 5 },
+];
+
+export function formatMoney(value, currency = "ج.م") {
+  const num = Number(value || 0);
+  const safeNum = Number.isFinite(num) ? num : 0;
+  const formatted = safeNum.toLocaleString("ar-EG", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return currency ? `${formatted} ${currency}` : formatted;
+}
+
+export function calculateWorkOrderPrice({
+  pricingType,
+  quantity,
+  lengthM,
+  widthM,
+  unitPrice,
+}) {
   const price = Number(unitPrice || 0);
   const qty = Math.max(0.001, Number(quantity || 1));
 
