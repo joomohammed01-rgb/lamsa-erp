@@ -25,6 +25,15 @@ function showMsg(text, isErr = false) {
   el.style.display = "block";
 }
 
+function escapeHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 async function loadTreasury() {
   const { data, error } = await supabase
     .from("treasury_transactions")
@@ -72,9 +81,9 @@ function renderTable() {
           : `خارج (مصروف) — ${CATEGORY_LABELS[t.category] || t.category || ""}`;
         return `
           <tr>
-            <td class="ltr-code">${formatDateOnly(t.created_at)}</td>
-            <td><span class="badge ${isIn ? "badge-success" : "badge-danger"}">${typeText}</span></td>
-            <td>${t.description || "-"}</td>
+            <td class="ltr-code">${escapeHtml(formatDateOnly(t.created_at))}</td>
+            <td><span class="badge ${isIn ? "badge-success" : "badge-danger"}">${escapeHtml(typeText)}</span></td>
+            <td>${escapeHtml(t.description || "-")}</td>
             <td style="font-weight:800;color:${isIn ? "var(--success)" : "var(--danger, #dc2626)"};">${formatMoney(t.amount || 0)}</td>
           </tr>
         `;
