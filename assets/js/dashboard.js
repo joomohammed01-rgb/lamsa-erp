@@ -5,22 +5,21 @@ import { formatMoney, todayISO } from "./formatters.js";
 const ctx = await initSession({ allowedRoles: ["owner"], pageTitle: "الرئيسية — صاحب الشركة" });
 if (ctx) loadDashboard();
 
+function escapeHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 async function loadDashboard() {
   const root = document.getElementById("dashboardRoot");
+  const msgBox = document.getElementById("dashMsg");
+  if (!root) return;
 
-  const [
-    { data: projects = [] },
-    { data: workOrders = [] },
-    { data: treasury = [] },
-    { data: payments = [] },
-    { data: suppliers = [] },
-    { data: supInvoices = [] },
-    { data: supPayments = [] },
-    { data: payrollWeeks = [] },
-    { data: payrollEntries = [] },
-    { data: invItems = [] },
-    { data: stages = [] },
-  ] = await Promise.all([
+  const results = await Promise.all([
     supabase.from("projects").select("id, status"),
     supabase.from("work_orders").select("id, project_id, total_price, status"),
     supabase.from("treasury_transactions").select("direction, amount, description, tx_date"),
@@ -33,6 +32,25 @@ async function loadDashboard() {
     supabase.from("inventory_items").select("id, name, stock_qty, min_stock_qty, unit"),
     supabase.from("work_order_stages").select("stage_name, status, completed_at").eq("status", "completed").order("completed_at", { ascending: false }).limit(6),
   ]);
+
+  const firstError = results.find((r) => r.error)?.error;
+  if (firstError && msgBox) {
+    msgBox.textContent = "تنبيه: تعذر تحميل بعض بيانات اللوحة: " + firstError.message;
+    msgBox.className = "alert-box alert-error";
+    msgBox.style.display = "block";
+  }
+
+  const projects = results[0].data || [];
+  const workOrders = results[1].data || [];
+  const treasury = results[2].data || [];
+  const payments = results[3].data || [];
+  const suppliers = results[4].data || [];
+  const supInvoices = results[5].data || [];
+  const supPayments = results[6].data || [];
+  const payrollWeeks = results[7].data || [];
+  const payrollEntries = results[8].data || [];
+  const invItems = results[9].data || [];
+  const stages = results[10].data || [];
 
   // 1. المشاريع
   const activeProjects = projects.filter((p) => p.status === "active").length;
@@ -139,7 +157,7 @@ async function loadDashboard() {
           فواتير موردين مستحقة: <strong style="color:var(--danger);">${dueSoonInvoices.length}</strong> |
           دفعات عملاء مستحقة: <strong style="color:var(--warning);">${dueSoonPayments.length}</strong>
         </div>
-        ${dueSoonInvoices.map((i) => `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:0.86rem;">فاتورة مورد <span class="ltr-code">${i.invoice_number || "-"}</span> — استحقاق: <span class="ltr-code">${i.due_date}</span> — متبقي: ${formatMoney(Number(i.total_amount) - Number(i.paid_now))}</div>`).join("") || `<div style="color:var(--muted);font-size:0.86rem;">لا توجد فواتير موردين متأخرة اليوم.</div>`}
+        ${dueSoonInvoices.map((i) => `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:0.86rem;">فاتورة مورد <span class="ltr-code">${escapeHtml(i.invoice_number || "-")}</span> — استحقاق: <span class="ltr-code">${escapeHtml(i.due_date)}</span> — متبقي: ${formatMoney(Number(i.total_amount) - Number(i.paid_now))}</div>`).join("") || `<div style="color:var(--muted);font-size:0.86rem;">لا توجد فواتير موردين متأخرة اليوم.</div>`}
       </div>
 
       <div class="panel" style="margin:0;">
@@ -150,7 +168,7 @@ async function loadDashboard() {
           </span>
         </div>
         <div style="font-size:0.9rem;font-weight:700;margin-bottom:6px;">أصناف مخزن وصلت للحد الأدنى (${lowStockItems.length}):</div>
-        ${lowStockItems.map((it) => `<div style="padding:5px 0;border-bottom:1px solid var(--border);font-size:0.86rem;color:var(--warning);">${it.name}: متبقي ${it.stock_qty} ${it.unit} (الحد الأدنى ${it.min_stock_qty})</div>`).join("") || `<div style="color:var(--muted);font-size:0.86rem;">مخزون الخامات مطمئن.</div>`}
+        ${lowStockItems.map((it) => `<div style="padding:5px 0;border-bottom:1px solid var(--border);font-size:0.86rem;color:var(--warning);">${escapeHtml(it.name)}: متبقي ${escapeHtml(it.stock_qty)} ${escapeHtml(it.unit)} (الحد الأدنى ${escapeHtml(it.min_stock_qty)})</div>`).join("") || `<div style="color:var(--muted);font-size:0.86rem;">مخزون الخامات مطمئن.</div>`}
       </div>
     </div>
 
@@ -162,7 +180,7 @@ async function loadDashboard() {
             <tr><th>المرحلة</th><th>الحالة</th><th>وقت الإنهاء</th></tr>
           </thead>
           <tbody>
-            ${stages.map((s) => `<tr><td>${s.stage_name}</td><td><span class="badge badge-success">تم</span></td><td class="ltr-code">${s.completed_at ? new Date(s.completed_at).toLocaleString("ar-EG") : "-"}</td></tr>`).join("") || `<tr><td colspan="3" style="color:var(--muted);">لا توجد مراحل منجزة مسجلة بعد.</td></tr>`}
+            ${stages.map((s) => `<tr><td>${escapeHtml(s.stage_name)}</td><td><span class="badge badge-success">تم</span></td><td class="ltr-code">${s.completed_at ? escapeHtml(new Date(s.completed_at).toLocaleString("ar-EG")) : "-"}</td></tr>`).join("") || `<tr><td colspan="3" style="color:var(--muted);">لا توجد مراحل منجزة مسجلة بعد.</td></tr>`}
           </tbody>
         </table>
       </div>
