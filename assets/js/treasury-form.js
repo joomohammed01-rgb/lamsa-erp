@@ -7,6 +7,7 @@ const ctx = await initSession({
 });
 
 let projectsList = [];
+let workOrdersList = [];
 
 if (ctx) {
   await loadLinks();
@@ -61,6 +62,7 @@ async function loadLinks() {
   ]);
 
   projectsList = pr || [];
+  workOrdersList = wos || [];
 
   let clientsOptions = [];
   const { data: cl, error: clErr } = await supabase
@@ -69,7 +71,9 @@ async function loadLinks() {
     .order("name", { ascending: true });
 
   if (!clErr && Array.isArray(cl) && cl.length) {
-    clientsOptions = cl.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`);
+    clientsOptions = cl.map(
+      (c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`
+    );
   } else {
     const uniqueNames = Array.from(
       new Set(
@@ -93,7 +97,7 @@ async function loadLinks() {
   if (woSelect) {
     woSelect.innerHTML =
       `<option value="">-- اختر أمر الشغل --</option>` +
-      (wos || [])
+      workOrdersList
         .map(
           (w) =>
             `<option value="${escapeHtml(w.id)}" data-project-id="${escapeHtml(w.project_id || "")}">${escapeHtml(w.wo_number)} — ${escapeHtml(w.item_name)}</option>`
@@ -115,6 +119,11 @@ async function uploadInvoiceIfAny() {
   return data.publicUrl;
 }
 
+function isSchemaCacheError(err) {
+  const msg = String(err?.message || "").toLowerCase();
+  return msg.includes("schema cache") || msg.includes("column") || err?.code === "PGRST204";
+}
+
 async function saveTransaction(e) {
   e.preventDefault();
   const btn = document.getElementById("saveTxBtn");
@@ -125,9 +134,14 @@ async function saveTransaction(e) {
     const category = document.getElementById("txCategory")?.value;
     const amount = Number(document.getElementById("txAmount")?.value || 0);
     const description = document.getElementById("txDescription")?.value.trim() || "";
-    const clientRaw = document.getElementById("txClientId")?.value || "";
+
+    const clientSelect = document.getElementById("txClientId");
+    const clientRaw = clientSelect?.value || "";
+    const clientLabel = clientSelect?.selectedOptions?.[0]?.textContent?.trim() || "";
+
     const woSelect = document.getElementById("txWorkOrderId");
     const woId = woSelect?.value || null;
+    const woLabel = woSelect?.selectedOptions?.[0]?.textContent?.trim() || "";
     const projId = woSelect?.selectedOptions?.[0]?.dataset?.projectId || null;
 
     const isUuid =
@@ -139,28 +153,44 @@ async function saveTransaction(e) {
     if (!amount || amount <= 0) throw new Error("برجاء إدخال مبلغ صحيح.");
     if (!description) throw new Error("برجاء إدخال البيان.");
 
-    const finalDescription =
-      !isUuid && clientRaw ? `${description} — العميل: ${clientRaw}` : description;
+    const notes = [];
+    if (!isUuid && clientRaw) notes.push(`العميل: ${clientRaw}`);
+    if (woId && woLabel) notes.push(`أمر شغل: ${woLabel}`);
+    const finalDescription = notes.length ? `${description} — ${notes.join(" | ")}` : description;
 
-    const invoiceUrl = await uploadInvoiceIfAny();
+    const receiptUrl = await uploadInvoiceIfAny();
 
-    const payload = {
+    const basePayload = {
       direction,
       category,
       amount,
       description: finalDescription,
-      client_id: clientId,
-      work_order_id: woId,
-      project_id: projId,
-      invoice_url: invoiceUrl,
       created_by: ctx.profile.id,
     };
 
-    const { data, error } = await supabase
+    const fullPayload = {
+      ...basePayload,
+      ...(clientId ? { client_id: clientId } : {}),
+      ...(woId ? { work_order_id: woId } : {}),
+      ...(receiptUrl ? { receipt_url: receiptUrl } : {}),
+    };
+
+    let { data, error } = await supabase
       .from("treasury_transactions")
-      .insert(payload)
-      .select()
+      .insert(fullPayload)
+      .select("id")
       .single();
+
+    if (error && isSchemaCacheError(error)) {
+      const retry = await supabase
+        .from("treasury_transactions")
+        .insert(basePayload)
+        .select("id")
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
     if (error) throw error;
 
     await logAudit(
@@ -172,7 +202,9 @@ async function saveTransaction(e) {
         direction,
         category,
         amount,
-        client_name: !isUuid && clientRaw ? clientRaw : undefined,
+        client_id: clientId || undefined,
+        client_name: !isUuid && clientRaw ? clientRaw : clientLabel || undefined,
+        work_order_id: woId || undefined,
       }
     );
 
