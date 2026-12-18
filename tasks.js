@@ -63,6 +63,8 @@ async function loadTasks() {
 }
 
 function renderTasksTable() {
+  if (!tableWrap) return;
+
   if (!allTasks.length) {
     tableWrap.innerHTML = `<p style="padding:16px;color:var(--muted);">لا توجد مهام مضافة حتى الآن.</p>`;
     return;
@@ -72,12 +74,9 @@ function renderTasksTable() {
     .map((t) => {
       const wo = t.work_order_id ? workOrdersMap[t.work_order_id] : null;
       const woLabel = wo
-        ? `<span class="ltr-code">${escapeHtml(wo.wo_number || "")}</span> — ${escapeHtml(wo.item_name || "")}`
+        ? `<a class="btn btn-ghost btn-sm" href="./work-order-tasks.html?id=${encodeURIComponent(wo.id)}"><span class="ltr-code">${escapeHtml(wo.wo_number || "")}</span> — ${escapeHtml(wo.item_name || "")}</a>`
         : "عامة";
       const assignedLabel = escapeHtml(t.assigned_to ? profilesMap[t.assigned_to] || "-" : "الكل");
-      const statusBadge = t.is_done
-        ? `<span class="badge badge-success">تم التنفيذ</span>`
-        : `<span class="badge badge-warning">قيد التنفيذ</span>`;
 
       const executorText = t.is_done
         ? `${escapeHtml(t.done_by_name || profilesMap[t.done_by] || "موظف")}${
@@ -87,10 +86,7 @@ function renderTasksTable() {
           }`
         : `<span style="color:var(--muted);">لم يُنفّذ بعد</span>`;
 
-      const actionBtn = t.is_done
-        ? `<button type="button" class="btn btn-ghost btn-sm toggle-task-btn" data-id="${escapeHtml(t.id)}" data-done="0">إلغاء الإنجاز</button>`
-        : `<button type="button" class="btn btn-primary btn-sm toggle-task-btn" data-id="${escapeHtml(t.id)}" data-done="1">✓ تم تنفيذ المهمة</button>`;
-
+      const editBtn = `<a class="btn btn-ghost btn-sm" href="./add-task.html?id=${encodeURIComponent(t.id)}">تعديل</a>`;
       const deleteBtn = isOwner
         ? `<button type="button" class="btn btn-danger btn-sm del-task-btn" data-id="${escapeHtml(t.id)}">حذف</button>`
         : "";
@@ -103,11 +99,12 @@ function renderTasksTable() {
           </td>
           <td>${woLabel}</td>
           <td>${assignedLabel}</td>
-          <td>${statusBadge}</td>
           <td>${executorText}</td>
-          <td style="display:flex;gap:6px;flex-wrap:wrap;">
-            ${actionBtn}
-            ${deleteBtn}
+          <td>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${editBtn}
+              ${deleteBtn}
+            </div>
           </td>
         </tr>
       `;
@@ -122,7 +119,6 @@ function renderTasksTable() {
             <th>المهمة</th>
             <th>أمر الشغل</th>
             <th>المكلف</th>
-            <th>الحالة</th>
             <th>الذي نفّذ المهمة</th>
             <th>الإجراءات</th>
           </tr>
@@ -132,50 +128,14 @@ function renderTasksTable() {
     </div>
   `;
 
-  tableWrap.querySelectorAll(".toggle-task-btn").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const id = btn.dataset.id;
-      const nextDone = btn.dataset.done === "1";
-      const payload = nextDone
-        ? {
-            is_done: true,
-            done_by: profile?.id || null,
-            done_by_name: profile?.full_name || "",
-            done_at: new Date().toISOString(),
-          }
-        : {
-            is_done: false,
-            done_by: null,
-            done_by_name: null,
-            done_at: null,
-          };
-
-      const { error } = await supabase.from("work_order_tasks").update(payload).eq("id", id);
-      if (error) {
-        showMsg("تعذر تحديث حالة المهمة: " + error.message, "error");
-        return;
-      }
-
-      await logAudit(
-        profile,
-        nextDone ? "complete_task" : "reopen_task",
-        "work_order_tasks",
-        id,
-        {
-          actor_name: profile?.full_name,
-        }
-      );
-
-      await loadTasks();
-    });
-  });
-
   tableWrap.querySelectorAll(".del-task-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const id = btn.dataset.id;
       if (!confirm("هل أنت متأكد من حذف المهمة؟")) return;
+      btn.disabled = true;
       const { error } = await supabase.from("work_order_tasks").delete().eq("id", id);
       if (error) {
+        btn.disabled = false;
         showMsg("تعذر حذف المهمة: " + error.message, "error");
         return;
       }
