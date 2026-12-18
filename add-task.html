@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>إضافة مهمة — نظام شركة لمسة</title>
-  <link rel="stylesheet" href="./main.css" />
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./assets/css/main.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -23,12 +24,12 @@
           <form id="addTaskForm">
             <div class="form-grid">
               <div class="form-group">
-                <label>عنوان المهمة *</label>
+                <label for="taskTitle">عنوان المهمة *</label>
                 <input id="taskTitle" required placeholder="مثال: تجهيز طباعة / مراجعة مقاسات / تركيب" />
               </div>
 
               <div class="form-group">
-                <label>الموظف المسؤول (اختياري)</label>
+                <label for="taskAssignedTo">الموظف المسؤول (اختياري)</label>
                 <select id="taskAssignedTo">
                   <option value="">الكل / أي موظف</option>
                 </select>
@@ -36,7 +37,7 @@
             </div>
 
             <div class="form-group" style="margin-top:14px;">
-              <label>ملاحظات</label>
+              <label for="taskNotes">ملاحظات</label>
               <textarea id="taskNotes" rows="3" placeholder="تفاصيل إضافية..."></textarea>
             </div>
 
@@ -49,6 +50,6 @@
       </main>
     </div>
   </div>
-  <script type="module" src="./add-task.js"></script>
+  <script type="module" src="./assets/js/add-task.js"></script>
 </body>
 </html>
