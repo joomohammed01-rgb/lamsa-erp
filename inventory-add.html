@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>إضافة صنف للمخزن — نظام شركة لمسة</title>
-  <link rel="stylesheet" href="./main.css" />
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./assets/css/main.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -23,27 +24,27 @@
           <form id="invAddForm">
             <div class="form-grid">
               <div class="form-group">
-                <label>اسم الخامة *</label>
+                <label for="invName">اسم الخامة *</label>
                 <input id="invName" required placeholder="مثال: أكريليك 3 مم..." />
               </div>
 
               <div class="form-group">
-                <label>الوحدة *</label>
+                <label for="invUnit">الوحدة *</label>
                 <input id="invUnit" required placeholder="مثال: لوح / متر / قطعة / كيلو..." />
               </div>
 
               <div class="form-group">
-                <label>الرصيد *</label>
+                <label for="invQty">الرصيد *</label>
                 <input id="invQty" type="number" step="0.01" min="0" value="0" required />
               </div>
 
               <div class="form-group">
-                <label>الحد الأدنى للتنبيه *</label>
+                <label for="invMinQty">الحد الأدنى للتنبيه *</label>
                 <input id="invMinQty" type="number" step="0.01" min="0" value="0" required />
               </div>
 
               <div class="form-group">
-                <label>السعر *</label>
+                <label for="invCost">السعر *</label>
                 <input id="invCost" type="number" step="0.01" min="0" value="0" required />
               </div>
             </div>
@@ -57,6 +58,6 @@
       </main>
     </div>
   </div>
-  <script type="module" src="./inventory-add.js"></script>
+  <script type="module" src="./assets/js/inventory-add.js"></script>
 </body>
 </html>
