@@ -8,21 +8,18 @@ const ctx = await initSession({
 
 const profile = ctx?.profile || null;
 const params = new URLSearchParams(window.location.search);
-const presetWoId = params.get("wo_id") || "";
+const woId = params.get("wo_id") || "";
+const editId = params.get("id") || "";
 
 const msgBox = document.getElementById("addTaskMsg");
 const form = document.getElementById("addTaskForm");
-const woSelect = document.getElementById("taskWorkOrder");
-const assigneeSelect = document.getElementById("taskAssignee");
-const backBtn = document.getElementById("backBtn");
-const cancelBtn = document.getElementById("cancelBtn");
-
-const returnUrl = presetWoId
-  ? `./work-order-tasks.html?id=${encodeURIComponent(presetWoId)}`
-  : `./tasks.html`;
-
-if (backBtn) backBtn.href = returnUrl;
-if (cancelBtn) cancelBtn.href = returnUrl;
+const titleInput = document.getElementById("taskTitle");
+const assignedSelect = document.getElementById("taskAssignedTo");
+const notesInput = document.getElementById("taskNotes");
+const saveBtn = document.getElementById("saveTaskBtn");
+const formTitle = document.getElementById("taskFormTitle");
+const backBtn = document.getElementById("backTaskBtn");
+const cancelBtn = document.getElementById("cancelTaskBtn");
 
 function showMsg(text, isErr = false) {
   if (!msgBox) return;
@@ -31,54 +28,124 @@ function showMsg(text, isErr = false) {
   msgBox.style.display = "block";
 }
 
+function escapeHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function getReturnUrl(targetWoId = woId) {
+  return targetWoId
+    ? `./work-order-tasks.html?id=${encodeURIComponent(targetWoId)}`
+    : "./tasks.html";
+}
+
 if (profile) {
-  await loadMeta();
+  const returnUrl = getReturnUrl();
+  if (backBtn) backBtn.href = returnUrl;
+  if (cancelBtn) cancelBtn.href = returnUrl;
+
+  await loadEmployees();
+  if (editId) await loadExistingTask();
+
+  form?.addEventListener("submit", handleSubmit);
 }
 
-async function loadMeta() {
-  const [{ data: wos = [] }, { data: profs = [] }] = await Promise.all([
-    supabase.from("work_orders").select("id, wo_number, item_name").order("created_at", { ascending: false }),
-    supabase.from("profiles").select("id, full_name").order("full_name"),
-  ]);
+async function loadEmployees() {
+  const { data = [] } = await supabase
+    .from("profiles")
+    .select("id, full_name")
+    .order("full_name", { ascending: true });
 
-  woSelect.innerHTML =
-    `<option value="">مهمة عامة / بدون أمر شغل</option>` +
-    (wos || [])
-      .map((w) => `<option value="${w.id}">${w.wo_number || "أمر شغل"} — ${w.item_name || ""}</option>`)
-      .join("");
-
-  if (presetWoId) {
-    woSelect.value = presetWoId;
-  }
-
-  assigneeSelect.innerHTML =
+  if (!assignedSelect) return;
+  assignedSelect.innerHTML =
     `<option value="">الكل / أي موظف</option>` +
-    (profs || []).map((p) => `<option value="${p.id}">${p.full_name}</option>`).join("");
+    (data || [])
+      .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.full_name || "-")}</option>`)
+      .join("");
 }
 
-form?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const title = document.getElementById("taskTitle").value.trim();
-  const workOrderId = woSelect.value || null;
-  const assignedTo = assigneeSelect.value || null;
-  const notes = document.getElementById("taskNotes").value.trim() || null;
-
-  if (!title) return;
-
+async function loadExistingTask() {
   const { data, error } = await supabase
     .from("work_order_tasks")
-    .insert({
-      title,
-      work_order_id: workOrderId,
-      assigned_to: assignedTo,
-      notes,
-      created_by: profile?.id || null,
-    })
-    .select()
-    .single();
+    .select("*")
+    .eq("id", editId)
+    .maybeSingle();
 
-  if (error) return showMsg("تعذر حفظ المهمة: " + error.message, true);
+  if (error || !data) {
+    showMsg("تعذر تحميل بيانات المهمة للتعديل.", true);
+    return;
+  }
 
-  await logAudit(profile, "إضافة مهمة", "work_order_tasks", data?.id || "", { title, work_order_id: workOrderId });
-  window.location.href = returnUrl;
-});
+  if (formTitle) formTitle.textContent = "تعديل المهمة";
+  if (saveBtn) saveBtn.textContent = "حفظ التعديلات";
+  if (titleInput) titleInput.value = data.title || "";
+  if (assignedSelect) assignedSelect.value = data.assigned_to || "";
+  if (notesInput) notesInput.value = data.notes || "";
+
+  const returnUrl = getReturnUrl(data.work_order_id || woId);
+  if (backBtn) backBtn.href = returnUrl;
+  if (cancelBtn) cancelBtn.href = returnUrl;
+}
+
+async function handleSubmit(e) {
+  e.preventDefault();
+  if (!profile) return;
+
+  const title = titleInput?.value.trim() || "";
+  const assignedTo = assignedSelect?.value || null;
+  const notes = notesInput?.value.trim() || null;
+
+  if (!title) {
+    showMsg("برجاء إدخال عنوان المهمة.", true);
+    return;
+  }
+
+  if (saveBtn) saveBtn.disabled = true;
+
+  try {
+    if (editId) {
+      const { data: updated, error } = await supabase
+        .from("work_order_tasks")
+        .update({
+          title,
+          assigned_to: assignedTo,
+          notes,
+        })
+        .eq("id", editId)
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      await logAudit(profile, "تعديل مهمة", "work_order_tasks", editId, { title });
+      window.location.href = getReturnUrl(updated?.work_order_id || woId);
+    } else {
+      const { data: created, error } = await supabase
+        .from("work_order_tasks")
+        .insert({
+          work_order_id: woId || null,
+          title,
+          assigned_to: assignedTo,
+          notes,
+          created_by: profile.id,
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      await logAudit(profile, "إضافة مهمة", "work_order_tasks", created.id, {
+        work_order_id: woId || null,
+        title,
+      });
+      window.location.href = getReturnUrl(woId);
+    }
+  } catch (err) {
+    showMsg(err.message || "حدث خطأ أثناء حفظ المهمة.", true);
+    if (saveBtn) saveBtn.disabled = false;
+  }
+}
