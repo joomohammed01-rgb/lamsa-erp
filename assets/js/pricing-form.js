@@ -3,90 +3,159 @@ import { initSession, logAudit } from "./auth-guard.js";
 
 const ctx = await initSession({
   allowedRoles: ["owner", "accounting"],
-  pageTitle: "إضافة / تعديل مشروع",
+  pageTitle: "إضافة منتج",
 });
 
 const editId = new URLSearchParams(window.location.search).get("id") || "";
+const TABLE_CANDIDATES = ["pricing_items", "pricing_catalog", "pricing", "catalog_items"];
+let resolvedTable = null;
 
 if (ctx) {
-  if (editId) await loadProject();
-  document.getElementById("projectForm")?.addEventListener("submit", saveProject);
+  bindAutoPriceCalc();
+  if (editId) await loadItem();
+  document.getElementById("pricingForm")?.addEventListener("submit", saveItem);
 }
 
 function showMsg(text, isErr = false) {
-  const el = document.getElementById("projFormMsg");
+  const el = document.getElementById("pricingFormMsg");
   if (!el) return;
   el.textContent = text;
   el.className = `alert-box ${isErr ? "alert-error" : "alert-ok"}`;
   el.style.display = "block";
 }
 
-async function loadProject() {
+function computeAutoPrice() {
+  const type = document.getElementById("prodPricingType")?.value || "piece";
+  const unitPrice = Number(document.getElementById("prodUnitPrice")?.value || 0);
+  const meterPrice = Number(document.getElementById("prodMeterPrice")?.value || 0);
+
+  let autoPrice = 0;
+  if (type === "meter") {
+    autoPrice = meterPrice || unitPrice;
+  } else if (type === "letters_50cm") {
+    autoPrice = meterPrice ? meterPrice / 2 : unitPrice;
+  } else {
+    autoPrice = unitPrice || meterPrice;
+  }
+
+  const autoEl = document.getElementById("prodAutoPrice");
+  if (autoEl) autoEl.value = Number.isFinite(autoPrice) ? autoPrice.toFixed(2) : "0.00";
+  return Number.isFinite(autoPrice) ? Number(autoPrice.toFixed(2)) : 0;
+}
+
+function bindAutoPriceCalc() {
+  ["prodPricingType", "prodUnitPrice", "prodMeterPrice"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("input", computeAutoPrice);
+    document.getElementById(id)?.addEventListener("change", computeAutoPrice);
+  });
+  computeAutoPrice();
+}
+
+async function detectTable() {
+  if (resolvedTable) return resolvedTable;
+  for (const tbl of TABLE_CANDIDATES) {
+    const { error } = await supabase.from(tbl).select("*").limit(1);
+    if (!error || !/does not exist|schema cache|404/i.test(error.message || "")) {
+      resolvedTable = tbl;
+      return tbl;
+    }
+  }
+  resolvedTable = TABLE_CANDIDATES[0];
+  return resolvedTable;
+}
+
+async function loadItem() {
+  const table = await detectTable();
   const { data, error } = await supabase
-    .from("projects")
+    .from(table)
     .select("*")
     .eq("id", editId)
-    .single();
+    .maybeSingle();
 
   if (error || !data) {
-    showMsg(error?.message || "تعذر تحميل بيانات المشروع.", true);
+    showMsg(error?.message || "تعذر تحميل بيانات المنتج.", true);
     return;
   }
 
-  const titleEl = document.getElementById("projFormTitle");
-  if (titleEl) titleEl.textContent = `تعديل مشروع: ${data.title || ""}`;
+  const titleEl = document.getElementById("pricingFormTitle");
+  if (titleEl) titleEl.textContent = `تعديل منتج: ${data.name || data.title || ""}`;
 
   const setVal = (id, v) => {
     const el = document.getElementById(id);
-    if (el) el.value = v ?? "";
+    if (el && v !== undefined && v !== null) el.value = v;
   };
 
-  setVal("projCode", data.code);
-  setVal("projTitle", data.title);
-  setVal("projClientName", data.client_name);
-  setVal("projStatus", data.status || "active");
-  setVal("projNotes", data.notes);
+  setVal("prodName", data.name ?? data.title ?? "");
+  setVal("prodPricingType", data.pricing_type ?? data.calc_type ?? "piece");
+  setVal("prodUnitPrice", data.unit_price ?? 0);
+  setVal("prodMeterPrice", data.meter_price ?? 0);
+  setVal("prodNotes", data.notes ?? "");
+  computeAutoPrice();
 }
 
-async function saveProject(e) {
+async function saveItem(e) {
   e.preventDefault();
-  const btn = document.getElementById("saveProjBtn");
+  const btn = document.getElementById("saveProdBtn");
   if (btn) btn.disabled = true;
 
   try {
-    const code = document.getElementById("projCode")?.value.trim() || "";
-    const title = document.getElementById("projTitle")?.value.trim() || "";
-    const clientName = document.getElementById("projClientName")?.value.trim() || "";
-    const status = document.getElementById("projStatus")?.value || "active";
-    const notes = document.getElementById("projNotes")?.value.trim() || "";
+    const name = document.getElementById("prodName")?.value.trim() || "";
+    const pricingType = document.getElementById("prodPricingType")?.value || "piece";
+    const unitPrice = Number(document.getElementById("prodUnitPrice")?.value || 0);
+    const meterPrice = Number(document.getElementById("prodMeterPrice")?.value || 0);
+    const autoPrice = computeAutoPrice();
+    const notes = document.getElementById("prodNotes")?.value.trim() || null;
 
-    if (!title || !clientName) {
-      throw new Error("برجاء إدخال اسم المشروع واسم العميل.");
-    }
+    if (!name) throw new Error("برجاء إدخال اسم المنتج.");
 
-    const payload = {
-      code: code || null,
-      title,
-      client_name: clientName,
-      status,
-      notes: notes || null,
+    const table = await detectTable();
+    const fullPayload = {
+      name,
+      pricing_type: pricingType,
+      unit_price: unitPrice,
+      meter_price: meterPrice,
+      auto_price: autoPrice,
+      notes,
       updated_at: new Date().toISOString(),
     };
 
-    if (editId) {
-      const { error } = await supabase.from("projects").update(payload).eq("id", editId);
-      if (error) throw error;
-      await logAudit(ctx.profile, "تعديل مشروع", "projects", editId, { title, client_name: clientName });
-    } else {
-      payload.created_by = ctx.profile.id;
-      const { data, error } = await supabase.from("projects").insert(payload).select().single();
-      if (error) throw error;
-      await logAudit(ctx.profile, "إضافة مشروع", "projects", data.id, { title, client_name: clientName });
-    }
+    const minimalPayload = {
+      name,
+      pricing_type: pricingType,
+      unit_price: unitPrice,
+      meter_price: meterPrice,
+      notes,
+    };
 
-    window.location.href = "./projects.html";
+    const runWrite = async (payload) => {
+      if (editId) {
+        return await supabase.from(table).update(payload).eq("id", editId).select().maybeSingle();
+      }
+      return await supabase
+        .from(table)
+        .insert({ ...payload, created_by: ctx.profile.id })
+        .select()
+        .single();
+    };
+
+    let { data, error } = await runWrite(fullPayload);
+    if (error && /column .* does not exist|schema cache/i.test(error.message || "")) {
+      ({ data, error } = await runWrite(minimalPayload));
+    }
+    if (error) throw error;
+
+    await logAudit(
+      ctx.profile,
+      editId ? "تعديل منتج تسعير" : "إضافة منتج تسعير",
+      table,
+      data?.id || editId,
+      { name, pricing_type: pricingType, auto_price: autoPrice }
+    );
+
+    showMsg("تم حفظ المنتج بنجاح.");
+    window.location.href = "./pricing.html";
   } catch (err) {
-    showMsg(err.message || "حدث خطأ أثناء حفظ المشروع", true);
+    showMsg(err?.message || "حدث خطأ أثناء حفظ المنتج.", true);
     if (btn) btn.disabled = false;
   }
 }
