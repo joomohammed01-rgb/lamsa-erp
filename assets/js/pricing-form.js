@@ -93,6 +93,11 @@ async function loadItem() {
   computeAutoPrice();
 }
 
+function isSchemaColumnError(err) {
+  const msg = String(err?.message || "");
+  return /column .* does not exist|schema cache|could not find the '.*' column/i.test(msg);
+}
+
 async function saveItem(e) {
   e.preventDefault();
   const btn = document.getElementById("saveProdBtn");
@@ -109,48 +114,67 @@ async function saveItem(e) {
     if (!name) throw new Error("برجاء إدخال اسم المنتج.");
 
     const table = await detectTable();
-    const fullPayload = {
-      name,
-      pricing_type: pricingType,
-      unit_price: unitPrice,
-      meter_price: meterPrice,
-      auto_price: autoPrice,
-      notes,
-      updated_at: new Date().toISOString(),
-    };
+    const creatorId = ctx.profile?.id || ctx.user?.id || null;
 
-    const minimalPayload = {
-      name,
-      pricing_type: pricingType,
-      unit_price: unitPrice,
-      meter_price: meterPrice,
-      notes,
-    };
+    const payloads = [
+      {
+        name,
+        pricing_type: pricingType,
+        unit_price: unitPrice,
+        meter_price: meterPrice,
+        auto_price: autoPrice,
+        notes,
+        updated_at: new Date().toISOString(),
+        ...(editId || !creatorId ? {} : { created_by: creatorId }),
+      },
+      {
+        name,
+        pricing_type: pricingType,
+        unit_price: unitPrice,
+        meter_price: meterPrice,
+        auto_price: autoPrice,
+        notes,
+      },
+      {
+        name,
+        pricing_type: pricingType,
+        unit_price: unitPrice,
+        meter_price: meterPrice,
+        notes,
+      },
+    ];
 
-    const runWrite = async (payload) => {
-      if (editId) {
-        return await supabase.from(table).update(payload).eq("id", editId).select().maybeSingle();
+    let data = null;
+    let lastError = null;
+
+    for (const payload of payloads) {
+      const res = editId
+        ? await supabase.from(table).update(payload).eq("id", editId).select().maybeSingle()
+        : await supabase.from(table).insert(payload).select().single();
+
+      if (!res.error) {
+        data = res.data;
+        lastError = null;
+        break;
       }
-      return await supabase
-        .from(table)
-        .insert({ ...payload, created_by: ctx.profile.id })
-        .select()
-        .single();
-    };
 
-    let { data, error } = await runWrite(fullPayload);
-    if (error && /column .* does not exist|schema cache/i.test(error.message || "")) {
-      ({ data, error } = await runWrite(minimalPayload));
+      lastError = res.error;
+      if (!isSchemaColumnError(res.error)) break;
     }
-    if (error) throw error;
 
-    await logAudit(
-      ctx.profile,
-      editId ? "تعديل منتج تسعير" : "إضافة منتج تسعير",
-      table,
-      data?.id || editId,
-      { name, pricing_type: pricingType, auto_price: autoPrice }
-    );
+    if (lastError) throw lastError;
+
+    try {
+      await logAudit(
+        ctx.profile,
+        editId ? "تعديل منتج تسعير" : "إضافة منتج تسعير",
+        table,
+        data?.id || editId,
+        { name, pricing_type: pricingType, auto_price: autoPrice }
+      );
+    } catch {
+      // تجاهل خطأ سجل المراجعة إذا لم يكن الجدول متاحاً
+    }
 
     showMsg("تم حفظ المنتج بنجاح.");
     window.location.href = "./pricing.html";
