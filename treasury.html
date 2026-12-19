@@ -4,222 +4,55 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>الخزنة — نظام شركة لمسة</title>
-  <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="./assets/css/main.css" />
+  <link rel="stylesheet" href="assets/css/main.css" />
 </head>
 <body>
-  <div class="page-shell">
-    <header class="page-header" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-      <div>
-        <h1>الخزنة</h1>
-        <p class="muted">إدارة الإيرادات والمصروفات ومتابعة الرصيد</p>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <a href="./treasury-form.html" class="btn btn-primary">+ إضافة حركة مالية</a>
-        <a href="./index.html" class="btn btn-ghost">الرئيسية</a>
-      </div>
-    </header>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="content-container">
+        <div class="grid-cards">
+          <div class="stat-card"><div class="stat-label">الرصيد الحالي للخزنة</div><div id="trBalance" class="stat-value" style="color:var(--success);">0.00 ج.م</div></div>
+          <div class="stat-card"><div class="stat-label">إجمالي الداخل</div><div id="trIn" class="stat-value" style="color:var(--primary);">0.00 ج.م</div></div>
+          <div class="stat-card"><div class="stat-label">إجمالي الخارج</div><div id="trOut" class="stat-value" style="color:var(--danger);">0.00 ج.م</div></div>
+        </div>
 
-    <div id="treasuryMsg" class="alert-box" style="display:none;"></div>
+        <div class="panel">
+          <h2 class="panel-title" style="margin-bottom:14px;">تسجيل حركة خزنة</h2>
+          <form id="treasuryForm" class="form-grid">
+            <div class="form-group">
+              <label>الاتجاه</label>
+              <select id="trDir"><option value="in">داخل (إيداع / تحصيل)</option><option value="out">خارج (مصروف / سلفة / سداد)</option></select>
+            </div>
+            <div class="form-group">
+              <label>التصنيف</label>
+              <select id="trCat">
+                <option value="deposit">إيداع خزنة</option>
+                <option value="client_payment">تحصيل عميل</option>
+                <option value="expense">مصروف عام</option>
+                <option value="advance">سلفة موظف</option>
+                <option value="supplier_payment">سداد مورد</option>
+              </select>
+            </div>
+            <div class="form-group"><label>المبلغ</label><input id="trAmount" type="number" step="0.01" min="0.01" required /></div>
+            <div class="form-group"><label>البيان</label><input id="trDesc" required /></div>
+            <div style="display:flex;align-items:flex-end;"><button type="submit" class="btn btn-primary">تسجيل الحركة</button></div>
+          </form>
+        </div>
 
-    <section class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px;">
-      <div class="card">
-        <div class="muted">الرصيد الحالي</div>
-        <strong id="treasuryBalance" class="ltr-code">0 ج.م</strong>
-      </div>
-      <div class="card">
-        <div class="muted">إجمالي الداخل</div>
-        <strong id="treasuryIn" class="text-success ltr-code">0 ج.م</strong>
-      </div>
-      <div class="card">
-        <div class="muted">إجمالي الخارج</div>
-        <strong id="treasuryOut" class="text-danger ltr-code">0 ج.م</strong>
-      </div>
-    </section>
-
-    <section class="card">
-      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-        <input id="treasurySearch" type="search" class="input" placeholder="بحث بالبيان أو التصنيف..." style="min-width:240px;flex:1;" />
-        <select id="treasuryDirectionFilter" class="input" style="max-width:180px;">
-          <option value="all">كل الحركات</option>
-          <option value="in">داخل / إيراد</option>
-          <option value="out">خارج / مصروف</option>
-        </select>
-      </div>
-
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>التاريخ</th>
-              <th>التصنيف</th>
-              <th>البيان</th>
-              <th>المبلغ</th>
-              <th>الإجراءات</th>
-            </tr>
-          </thead>
-          <tbody id="treasuryTbody">
-            <tr>
-              <td colspan="5" style="text-align:center;padding:18px;">جاري تحميل حركات الخزنة...</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
+        <div class="panel">
+          <h2 class="panel-title" style="margin-bottom:14px;">دفتر حركات الخزنة</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>التاريخ</th><th>النوع</th><th>البيان</th><th>المبلغ</th><th>الرصيد بعد الحركة</th></tr></thead>
+              <tbody id="treasuryBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
   </div>
-
-  <script type="module">
-    import { supabase } from "./assets/js/config.js";
-    import { initSession, logAudit } from "./assets/js/auth-guard.js";
-
-    const ctx = await initSession({
-      allowedRoles: ["owner", "accounting"],
-      pageTitle: "الخزنة",
-    });
-
-    const tbodyEl = document.getElementById("treasuryTbody");
-    const searchEl = document.getElementById("treasurySearch");
-    const filterEl = document.getElementById("treasuryDirectionFilter");
-    let transactions = [];
-
-    function showMsg(text, isErr = false) {
-      const el = document.getElementById("treasuryMsg");
-      if (!el) return;
-      el.textContent = text;
-      el.className = `alert-box ${isErr ? "alert-error" : "alert-ok"}`;
-      el.style.display = "block";
-    }
-
-    function escapeHtml(val) {
-      return String(val ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-    }
-
-    function renderTreasuryRow(tx) {
-      const isOut = tx.direction === "out" || tx.direction === "expense";
-      const amountNum = Number(tx.amount || 0);
-      const amountText = `${isOut ? "-" : ""}${amountNum.toLocaleString("ar-EG")} ج.م`;
-      const dateText = tx.created_at
-        ? new Date(tx.created_at).toLocaleDateString("ar-EG")
-        : "";
-
-      const safeId = escapeHtml(tx.id);
-      const safeDate = escapeHtml(dateText);
-      const safeCategory = escapeHtml(tx.category || tx.direction || "");
-      const safeDesc = escapeHtml(tx.description || "");
-
-      return `
-        <tr data-id="${safeId}">
-          <td>${safeDate}</td>
-          <td><span class="badge ${isOut ? "badge-danger" : "badge-success"}">${safeCategory}</span></td>
-          <td>${safeDesc}</td>
-          <td class="${isOut ? "text-danger" : "text-success"}">${escapeHtml(amountText)}</td>
-          <td style="display:flex;gap:6px;flex-wrap:wrap;">
-            <a class="btn btn-ghost btn-sm" href="./treasury-form.html?id=${encodeURIComponent(tx.id)}">تعديل</a>
-            <button type="button" class="btn btn-danger btn-sm del-tx-btn" data-id="${safeId}">حذف</button>
-          </td>
-        </tr>
-      `;
-    }
-
-    function renderTableAndTotals() {
-      const q = (searchEl?.value || "").trim().toLowerCase();
-      const dir = filterEl?.value || "all";
-
-      let totalIn = 0;
-      let totalOut = 0;
-
-      for (const tx of transactions) {
-        const isOut = tx.direction === "out" || tx.direction === "expense";
-        const amt = Number(tx.amount || 0);
-        if (isOut) totalOut += amt;
-        else totalIn += amt;
-      }
-
-      const balance = totalIn - totalOut;
-      document.getElementById("treasuryIn").textContent = `${totalIn.toLocaleString("ar-EG")} ج.م`;
-      document.getElementById("treasuryOut").textContent = `${totalOut.toLocaleString("ar-EG")} ج.م`;
-      document.getElementById("treasuryBalance").textContent = `${balance.toLocaleString("ar-EG")} ج.م`;
-
-      const filtered = transactions.filter((tx) => {
-        const isOut = tx.direction === "out" || tx.direction === "expense";
-        if (dir === "in" && isOut) return false;
-        if (dir === "out" && !isOut) return false;
-
-        if (!q) return true;
-        const hay = [tx.category, tx.direction, tx.description].filter(Boolean).join(" ").toLowerCase();
-        return hay.includes(q);
-      });
-
-      tbodyEl.innerHTML = filtered.length
-        ? filtered.map(renderTreasuryRow).join("")
-        : `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">لا توجد حركات مطابقة.</td></tr>`;
-    }
-
-    async function loadTreasury() {
-      const { data, error } = await supabase
-        .from("treasury_transactions")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (error) {
-        showMsg(error.message || "تعذر تحميل حركات الخزنة.", true);
-        transactions = [];
-      } else {
-        transactions = Array.isArray(data) ? data : [];
-      }
-      renderTableAndTotals();
-    }
-
-    function bindDeleteDelegation() {
-      if (!tbodyEl || tbodyEl.dataset.deleteBound === "1") return;
-      tbodyEl.dataset.deleteBound = "1";
-
-      tbodyEl.addEventListener("click", async (e) => {
-        const btn = e.target.closest(".del-tx-btn");
-        if (!btn) return;
-
-        const id = btn.dataset.id;
-        if (!id) return;
-
-        const ok = confirm("هل أنت متأكد من حذف هذه الحركة المالية؟ سيتم تحديث رصيد الخزنة.");
-        if (!ok) return;
-
-        btn.disabled = true;
-        const { error } = await supabase
-          .from("treasury_transactions")
-          .delete()
-          .eq("id", id);
-
-        if (error) {
-          showMsg("تعذر حذف الحركة: " + error.message, true);
-          btn.disabled = false;
-          return;
-        }
-
-        try {
-          if (ctx?.profile) {
-            await logAudit(ctx.profile, "حذف حركة خزنة", "treasury_transactions", id, {});
-          }
-        } catch {
-          // تجاهل خطأ سجل المراجعة حتى لا يعطل التحديث
-        }
-
-        showMsg("تم حذف الحركة المالية بنجاح.");
-        await loadTreasury();
-      });
-    }
-
-    if (ctx) {
-      searchEl?.addEventListener("input", renderTableAndTotals);
-      filterEl?.addEventListener("change", renderTableAndTotals);
-      bindDeleteDelegation();
-      await loadTreasury();
-    }
-  </script>
+  <script type="module" src="assets/js/treasury.js"></script>
 </body>
 </html>
