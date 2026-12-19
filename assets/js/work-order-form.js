@@ -29,6 +29,21 @@ function showMsg(text, isErr = false) {
   el.style.display = "block";
 }
 
+function normalizePricingType(val) {
+  const clean = String(val || "piece").trim().toLowerCase();
+  if (["piece", "meter", "letters_50cm"].includes(clean)) return clean;
+  if (["letters", "letters50", "letters_50", "50cm", "حروف"].includes(clean)) {
+    return "letters_50cm";
+  }
+  if (["m", "m2", "meter", "meters"].includes(clean)) return "meter";
+  return "piece";
+}
+
+function isSchemaColumnError(err) {
+  const msg = String(err?.message || "");
+  return /column .* does not exist|schema cache|could not find the '.*' column/i.test(msg);
+}
+
 async function loadProjects() {
   const select = document.getElementById("woProjectId");
   if (!select) return;
@@ -45,7 +60,11 @@ async function loadProjects() {
 
   select.innerHTML = `<option value="">اختر المشروع...</option>`;
   for (const p of data || []) {
-    const label = [p.name || p.title || "مشروع", p.code ? `— ${p.code}` : "", p.client_name ? `(${p.client_name})` : ""]
+    const label = [
+      p.name || p.title || "مشروع",
+      p.code ? `— ${p.code}` : "",
+      p.client_name ? `(${p.client_name})` : "",
+    ]
       .filter(Boolean)
       .join(" ");
     const opt = document.createElement("option");
@@ -78,7 +97,8 @@ async function loadPricingItems() {
     const price = item.auto_price ?? item.default_price ?? item.meter_price ?? item.unit_price ?? "";
     const opt = document.createElement("option");
     opt.value = item.id;
-    opt.textContent = price !== "" && Number(price) > 0 ? `${title} (${Number(price).toFixed(2)})` : title;
+    opt.textContent =
+      price !== "" && Number(price) > 0 ? `${title} (${Number(price).toFixed(2)})` : title;
     select.appendChild(opt);
   }
 }
@@ -96,8 +116,8 @@ function applySelectedPricingItem() {
   }
 
   const typeSelect = document.getElementById("woPricingType");
-  const itemType = item.pricing_type || item.calculation_method || "piece";
-  if (typeSelect && ["piece", "meter", "letters_50cm"].includes(itemType)) {
+  const itemType = normalizePricingType(item.pricing_type || item.calculation_method || "piece");
+  if (typeSelect) {
     typeSelect.value = itemType;
   }
 
@@ -115,7 +135,7 @@ function applySelectedPricingItem() {
 }
 
 function recalcTotal() {
-  const type = document.getElementById("woPricingType")?.value || "piece";
+  const type = normalizePricingType(document.getElementById("woPricingType")?.value || "piece");
   const qty = Number(document.getElementById("woQty")?.value || 1);
   const lengthCm = Number(document.getElementById("woLength")?.value || 0);
   const widthCm = Number(document.getElementById("woWidth")?.value || 0);
@@ -211,7 +231,7 @@ async function loadWorkOrder() {
   setVal("woAutoCode", data.code ?? "");
   setVal("woPricingItemId", data.pricing_item_id ?? "");
   setVal("woItemName", data.item_name ?? data.title ?? "");
-  setVal("woPricingType", data.pricing_type ?? "piece");
+  setVal("woPricingType", normalizePricingType(data.pricing_type ?? "piece"));
   setVal("woQty", data.qty ?? 1);
   setVal("woLength", data.length_cm ?? "");
   setVal("woWidth", data.width_cm ?? "");
@@ -231,7 +251,7 @@ async function saveWorkOrder(e) {
     const orderNumber = document.getElementById("woNumber")?.value.trim() || "";
     const pricingItemId = document.getElementById("woPricingItemId")?.value || null;
     const itemName = document.getElementById("woItemName")?.value.trim() || "";
-    const pricingType = document.getElementById("woPricingType")?.value || "piece";
+    const pricingType = normalizePricingType(document.getElementById("woPricingType")?.value || "piece");
     const qty = Number(document.getElementById("woQty")?.value || 1);
     const lengthCm = Number(document.getElementById("woLength")?.value || 0) || null;
     const widthCm = Number(document.getElementById("woWidth")?.value || 0) || null;
@@ -244,9 +264,10 @@ async function saveWorkOrder(e) {
       throw new Error("برجاء استكمال الحقول المطلوبة (المشروع، رقم الأمر، اسم البند).");
     }
 
-    const payload = {
+    const basePayload = {
       project_id: projectId,
       order_number: orderNumber,
+      wo_number: orderNumber,
       pricing_item_id: pricingItemId,
       item_name: itemName,
       pricing_type: pricingType,
@@ -260,18 +281,43 @@ async function saveWorkOrder(e) {
       updated_at: new Date().toISOString(),
     };
 
-    const res = editId
-      ? await supabase.from("work_orders").update(payload).eq("id", editId).select().single()
-      : await supabase.from("work_orders").insert(payload).select().single();
+    const candidates = [
+      basePayload,
+      (() => {
+        const { updated_at, ...rest } = basePayload;
+        return rest;
+      })(),
+      (() => {
+        const { updated_at, delivery_date, ...rest } = basePayload;
+        return rest;
+      })(),
+    ];
 
-    if (res.error) throw res.error;
+    let data = null;
+    let lastError = null;
+
+    for (const payload of candidates) {
+      const res = editId
+        ? await supabase.from("work_orders").update(payload).eq("id", editId).select().single()
+        : await supabase.from("work_orders").insert(payload).select().single();
+
+      if (!res.error) {
+        data = res.data;
+        lastError = null;
+        break;
+      }
+      lastError = res.error;
+      if (!isSchemaColumnError(res.error)) break;
+    }
+
+    if (lastError) throw lastError;
 
     try {
       await logAudit(
         ctx.profile,
         editId ? "تعديل أمر شغل" : "إنشاء أمر شغل",
         "work_orders",
-        res.data?.id || editId,
+        data?.id || editId,
         { order_number: orderNumber, item_name: itemName, total_price: totalPrice }
       );
     } catch {
