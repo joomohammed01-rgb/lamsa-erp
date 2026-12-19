@@ -16,6 +16,8 @@ try {
 
 const ROLE_LABELS = {
   owner: "صاحب الشركة",
+  admin: "مدير النظام",
+  super_admin: "مدير عام",
   accounting: "محاسبة / إدارة",
   technician: "فني / تشغيل",
   warehouse: "أمين مخزن",
@@ -40,6 +42,66 @@ const NAV_ITEMS = [
   { href: "treasury.html", label: "الخزنة", roles: ["owner", "accounting"] },
   { href: "users-audit.html", label: "المستخدمين", roles: ["owner", "accounting"] },
 ];
+
+const PAGE_KEY_BY_HREF = {
+  "dashboard.html": "dashboard",
+  "clients.html": "clients",
+  "tasks.html": "tasks",
+  "projects.html": "projects",
+  "work-orders.html": "work_orders",
+  "pricing.html": "pricing",
+  "inventory.html": "inventory",
+  "treasury.html": "treasury",
+  "users-audit.html": "users_audit",
+};
+
+function normalizeRole(role) {
+  return String(role || "").trim().toLowerCase();
+}
+
+function parseListField(val) {
+  if (Array.isArray(val)) return val.map((x) => String(x || "").trim().toLowerCase()).filter(Boolean);
+  if (typeof val === "string") {
+    return val
+      .split(",")
+      .map((x) => x.trim().toLowerCase())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function isFullAccessProfile(profile) {
+  const role = normalizeRole(profile?.role);
+  if (["owner", "admin", "super_admin"].includes(role)) return true;
+  if (profile?.full_access === true || profile?.all_permissions === true) return true;
+  const perms = parseListField(profile?.permissions);
+  return perms.includes("*") || perms.includes("all");
+}
+
+function hasRoleAccess(profile, allowedRoles = [], pageHref = "") {
+  if (!profile) return false;
+  if (isFullAccessProfile(profile)) return true;
+
+  const normalizedAllowed = allowedRoles.map(normalizeRole).filter(Boolean);
+  if (normalizedAllowed.length === 0) return true;
+
+  const role = normalizeRole(profile.role);
+  if (normalizedAllowed.includes(role)) return true;
+
+  const extraRoles = parseListField(profile.extra_roles);
+  if (extraRoles.some((r) => normalizedAllowed.includes(r))) return true;
+
+  const perms = parseListField(profile.permissions);
+  if (pageHref) {
+    const cleanHref = pageHref.split("/").pop();
+    const pageKey = PAGE_KEY_BY_HREF[cleanHref];
+    if (perms.includes(cleanHref) || (pageKey && perms.includes(pageKey))) {
+      return true;
+    }
+  }
+
+  return false;
+}
 
 function getLocalProfile() {
   try {
@@ -97,19 +159,21 @@ export async function initSession({ allowedRoles = [], pageTitle = "" }) {
     try {
       if (session) await supabase.auth.signOut();
     } catch (_) {}
-    window.location.href = "index.html";
+    window.location.replace("index.html");
     return null;
   }
 
-  if (allowedRoles.length > 0 && !allowedRoles.includes(profile.role)) {
-    const fallback = profile.role === "owner"
+  const currentPage = window.location.pathname.split("/").pop() || "index.html";
+
+  if (!hasRoleAccess(profile, allowedRoles, currentPage)) {
+    const fallback = isFullAccessProfile(profile)
       ? "dashboard.html"
-      : profile.role === "warehouse"
+      : normalizeRole(profile.role) === "warehouse"
       ? "inventory.html"
       : "work-orders.html";
-    const currentPage = window.location.pathname.split("/").pop() || "index.html";
+
     if (currentPage !== fallback) {
-      window.location.href = fallback;
+      window.location.replace(fallback);
       return null;
     }
   }
@@ -125,13 +189,17 @@ function renderShell(profile, pageTitle) {
 
   if (sidebarEl) {
     const linksHtml = NAV_ITEMS
-      .filter((item) => item.roles.includes(profile.role))
+      .filter((item) => hasRoleAccess(profile, item.roles, item.href))
       .map((item) => {
         const active = item.href === currentPage ? "active" : "";
         return `<li><a class="nav-link ${active}" href="${item.href}">${item.label}</a></li>`;
       })
       .join("");
 
+    const roleKey = normalizeRole(profile.role);
+    const roleLabel = isFullAccessProfile(profile) && roleKey === "technician"
+      ? `${ROLE_LABELS[roleKey]} (صلاحيات كاملة)`
+      : (ROLE_LABELS[roleKey] || profile.role);
     const deptText = profile.department ? ` (${DEPT_LABELS[profile.department] || profile.department})` : "";
 
     sidebarEl.innerHTML = `
@@ -146,7 +214,7 @@ function renderShell(profile, pageTitle) {
       <div class="sidebar-footer">
         <div style="font-weight:700;font-size:0.9rem;">${profile.full_name || ""}</div>
         <div style="font-size:0.78rem;color:var(--muted);margin-bottom:10px;">
-          ${ROLE_LABELS[profile.role] || profile.role}${deptText}
+          ${roleLabel}${deptText}
         </div>
         <button id="logoutBtn" class="btn btn-danger btn-sm" style="width:100%;">تسجيل الخروج</button>
       </div>
@@ -157,7 +225,7 @@ function renderShell(profile, pageTitle) {
       try {
         await supabase.auth.signOut();
       } catch (_) {}
-      window.location.href = "index.html";
+      window.location.replace("index.html");
     });
 
     document.getElementById("closeSidebarBtn")?.addEventListener("click", () => {
