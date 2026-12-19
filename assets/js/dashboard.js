@@ -14,43 +14,56 @@ function escapeHtml(val) {
     .replace(/'/g, "&#39;");
 }
 
+async function safeSelect(queryPromise) {
+  try {
+    const res = await queryPromise;
+    return { data: res?.data || [], error: res?.error || null };
+  } catch (err) {
+    return { data: [], error: { message: err?.message || String(err) } };
+  }
+}
+
 async function loadDashboard() {
   const root = document.getElementById("dashboardRoot");
   const msgBox = document.getElementById("dashMsg");
   if (!root) return;
 
   const results = await Promise.all([
-    supabase.from("projects").select("id, status"),
-    supabase.from("work_orders").select("id, project_id, total_price, status"),
-    supabase.from("treasury_transactions").select("direction, amount, description, tx_date"),
-    supabase.from("project_payments").select("project_id, amount, payment_type, due_date, paid_at"),
-    supabase.from("suppliers").select("id, name"),
-    supabase.from("supplier_invoices").select("supplier_id, doc_type, total_amount, paid_now, due_date, invoice_number"),
-    supabase.from("supplier_payments").select("supplier_id, amount, payment_kind"),
-    supabase.from("payroll_weeks").select("id, week_label, is_closed"),
-    supabase.from("payroll_entries").select("payroll_week_id, net_payout"),
-    supabase.from("inventory_items").select("id, name, stock_qty, min_stock_qty, unit"),
-    supabase.from("work_order_stages").select("stage_name, status, completed_at").eq("status", "completed").order("completed_at", { ascending: false }).limit(6),
+    safeSelect(supabase.from("projects").select("id, status")),
+    safeSelect(supabase.from("work_orders").select("id, project_id, total_price, status")),
+    safeSelect(supabase.from("treasury_transactions").select("direction, amount, description, created_at")),
+    safeSelect(supabase.from("project_payments").select("project_id, amount, payment_type, due_date, paid_at")),
+    safeSelect(supabase.from("suppliers").select("id, name")),
+    safeSelect(supabase.from("supplier_invoices").select("supplier_id, doc_type, total_amount, paid_now, due_date, invoice_number")),
+    safeSelect(supabase.from("supplier_payments").select("supplier_id, amount, payment_kind")),
+    safeSelect(supabase.from("payroll_weeks").select("id, week_label, is_closed")),
+    safeSelect(supabase.from("payroll_entries").select("payroll_week_id, net_payout")),
+    safeSelect(supabase.from("inventory_items").select("*")),
+    safeSelect(supabase.from("work_order_stages").select("stage_name, status, completed_at").eq("status", "completed").order("completed_at", { ascending: false }).limit(6)),
+    safeSelect(supabase.from("clients").select("id")),
   ]);
 
-  const firstError = results.find((r) => r.error)?.error;
-  if (firstError && msgBox) {
-    msgBox.textContent = "تنبيه: تعذر تحميل بعض بيانات اللوحة: " + firstError.message;
+  const errors = results.map((r) => r.error).filter(Boolean);
+  if (errors.length > 0 && msgBox) {
+    msgBox.textContent = "تنبيه: تعذر تحميل بعض بيانات اللوحة: " + errors.map((e) => e.message).join(" | ");
     msgBox.className = "alert-box alert-error";
     msgBox.style.display = "block";
+  } else if (msgBox) {
+    msgBox.style.display = "none";
   }
 
-  const projects = results[0].data || [];
-  const workOrders = results[1].data || [];
-  const treasury = results[2].data || [];
-  const payments = results[3].data || [];
-  const suppliers = results[4].data || [];
-  const supInvoices = results[5].data || [];
-  const supPayments = results[6].data || [];
-  const payrollWeeks = results[7].data || [];
-  const payrollEntries = results[8].data || [];
-  const invItems = results[9].data || [];
-  const stages = results[10].data || [];
+  const projects = results[0].data;
+  const workOrders = results[1].data;
+  const treasury = results[2].data;
+  const payments = results[3].data;
+  const suppliers = results[4].data;
+  const supInvoices = results[5].data;
+  const supPayments = results[6].data;
+  const payrollWeeks = results[7].data;
+  const payrollEntries = results[8].data;
+  const invItems = results[9].data;
+  const stages = results[10].data;
+  const clients = results[11].data;
 
   // 1. المشاريع
   const activeProjects = projects.filter((p) => p.status === "active").length;
@@ -61,8 +74,10 @@ async function loadDashboard() {
   const deliveredWOs = workOrders.filter((w) => w.status === "delivered").length;
 
   // 3. الخزنة
-  const cashIn = treasury.filter((t) => t.direction === "in").reduce((s, t) => s + Number(t.amount || 0), 0);
-  const cashOut = treasury.filter((t) => t.direction === "out").reduce((s, t) => s + Number(t.amount || 0), 0);
+  const isIn = (d) => ["in", "income", "deposit"].includes(String(d || "").toLowerCase());
+  const isOut = (d) => ["out", "expense", "withdraw"].includes(String(d || "").toLowerCase());
+  const cashIn = treasury.filter((t) => isIn(t.direction)).reduce((s, t) => s + Number(t.amount || 0), 0);
+  const cashOut = treasury.filter((t) => isOut(t.direction)).reduce((s, t) => s + Number(t.amount || 0), 0);
   const cashBalance = cashIn - cashOut;
 
   // 4. آجل الشركة (لينا بره عند العملاء)
@@ -72,7 +87,7 @@ async function loadDashboard() {
     .reduce((s, p) => s + Number(p.amount || 0), 0);
   const receivables = Math.max(0, totalWOValue - collectedFromClients);
 
-  // 5. الموردين (علينا كام / لينا كام) ومرتبات الأسبوع المفتوح
+  // 5. الموردين ومرتبات الأسبوع المفتوح
   let payablesToSuppliers = 0;
   let creditAtSuppliers = 0;
 
@@ -108,11 +123,21 @@ async function loadDashboard() {
   const today = todayISO();
   const dueSoonInvoices = supInvoices.filter((i) => i.due_date && i.doc_type !== "return" && Number(i.total_amount) > Number(i.paid_now) && i.due_date <= today);
   const dueSoonPayments = payments.filter((p) => p.payment_type === "scheduled" && !p.paid_at && p.due_date && p.due_date <= today);
-  const lowStockItems = invItems.filter((item) => Number(item.stock_qty) <= Number(item.min_stock_qty));
+  const lowStockItems = invItems.filter((item) => {
+    const qty = Number(item.stock_qty ?? item.current_stock ?? 0);
+    const minQty = Number(item.min_stock_qty ?? item.min_stock ?? 0);
+    return qty <= minQty;
+  });
   const openWeeksCount = payrollWeeks.filter((w) => !w.is_closed).length;
 
   root.innerHTML = `
     <div class="grid-cards">
+      <div class="stat-card" onclick="location.href='clients.html'">
+        <div class="stat-label">عدد العملاء</div>
+        <div class="stat-value">${clients.length}</div>
+        <div class="stat-sub">إجمالي العملاء المسجلين</div>
+      </div>
+
       <div class="stat-card" onclick="location.href='projects.html'">
         <div class="stat-label">عدد المشاريع</div>
         <div class="stat-value">${projects.length}</div>
@@ -168,7 +193,11 @@ async function loadDashboard() {
           </span>
         </div>
         <div style="font-size:0.9rem;font-weight:700;margin-bottom:6px;">أصناف مخزن وصلت للحد الأدنى (${lowStockItems.length}):</div>
-        ${lowStockItems.map((it) => `<div style="padding:5px 0;border-bottom:1px solid var(--border);font-size:0.86rem;color:var(--warning);">${escapeHtml(it.name)}: متبقي ${escapeHtml(it.stock_qty)} ${escapeHtml(it.unit)} (الحد الأدنى ${escapeHtml(it.min_stock_qty)})</div>`).join("") || `<div style="color:var(--muted);font-size:0.86rem;">مخزون الخامات مطمئن.</div>`}
+        ${lowStockItems.map((it) => {
+          const qty = it.stock_qty ?? it.current_stock ?? 0;
+          const minQty = it.min_stock_qty ?? it.min_stock ?? 0;
+          return `<div style="padding:5px 0;border-bottom:1px solid var(--border);font-size:0.86rem;color:var(--warning);">${escapeHtml(it.name)}: متبقي ${escapeHtml(qty)} ${escapeHtml(it.unit || "")} (الحد الأدنى ${escapeHtml(minQty)})</div>`;
+        }).join("") || `<div style="color:var(--muted);font-size:0.86rem;">مخزون الخامات مطمئن.</div>`}
       </div>
     </div>
 
