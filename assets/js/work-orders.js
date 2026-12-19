@@ -44,7 +44,7 @@ function bindEvents() {
 
 async function loadWorkOrders() {
   const [{ data: pr, error: prErr }, { data: wos, error: woErr }] = await Promise.all([
-    supabase.from("projects").select("id, code, title, client_name").order("created_at", { ascending: false }),
+    supabase.from("projects").select("*").order("created_at", { ascending: false }),
     supabase.from("work_orders").select("*").order("created_at", { ascending: false }),
   ]);
 
@@ -64,7 +64,7 @@ window.__deleteWO = async (woId, woCode) => {
   const { error } = await supabase.from("work_orders").delete().eq("id", woId);
   if (error) return showMsg(error.message, true);
 
-  await logAudit(ctx.profile, "حذف أمر شغل", "work_orders", woId, { wo_number: woCode });
+  await logAudit(ctx.profile, "حذف أمر شغل", "work_orders", woId, { code: woCode });
   showMsg("تم حذف أمر الشغل بنجاح.");
   await loadWorkOrders();
 };
@@ -75,11 +75,15 @@ function renderTable() {
 
   const filtered = workOrders.filter((w) => {
     const p = projMap[w.project_id];
+    const codeVal = w.code || w.wo_number || w.order_number || "";
+    const maquetteVal = w.wo_number || w.order_number || w.maquette_code || "";
+    const projName = p?.title || p?.name || p?.code || "";
+
     const hay = [
-      w.wo_number,
+      codeVal,
+      maquetteVal,
       w.item_name,
-      w.maquette_code,
-      p?.title,
+      projName,
       p?.code,
       p?.client_name,
     ]
@@ -97,12 +101,16 @@ function renderTable() {
     ? filtered
         .map((w) => {
           const p = projMap[w.project_id];
-          const safeCode = escapeHtml(w.wo_number || "-");
+          const rawCode = w.code || w.wo_number || w.order_number || "-";
+          const rawMaquette = w.wo_number || w.order_number || w.maquette_code || "-";
+          const projName = p?.title || p?.name || p?.code || "-";
+
+          const safeCode = escapeHtml(rawCode);
           const safeItem = escapeHtml(w.item_name || "-");
-          const safeMaquette = escapeHtml(w.maquette_code || "-");
-          const safeProj = escapeHtml(p?.title || "-");
+          const safeMaquette = escapeHtml(rawMaquette);
+          const safeProj = escapeHtml(projName);
           const safeClient = escapeHtml(p?.client_name || "-");
-          const jsCode = JSON.stringify(String(w.wo_number || ""));
+          const jsCode = JSON.stringify(String(rawCode));
 
           return `
             <tr>
