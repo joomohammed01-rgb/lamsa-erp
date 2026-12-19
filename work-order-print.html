@@ -11,6 +11,7 @@
 <body class="print-a4-page">
   <div class="no-print" style="max-width:190mm;margin:14px auto;display:flex;gap:10px;flex-wrap:wrap;padding:0 12px;">
     <button type="button" class="btn btn-primary" onclick="window.print()">🖨 طباعة A4</button>
+    <button type="button" id="copySheetImgBtn" class="btn btn-info">📋 نسخ صورة الورقة</button>
     <a href="./work-orders.html" class="btn btn-ghost">رجوع إلى أوامر الشغل</a>
   </div>
 
@@ -18,6 +19,7 @@
     <p style="text-align:center;padding:24px;">جاري تحميل بيانات أمر الشغل...</p>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script type="module" src="./assets/js/print-a4.js"></script>
 </body>
 </html>
