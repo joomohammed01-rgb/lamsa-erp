@@ -1,286 +1,119 @@
-import { supabase } from "./config.js";
-import { initSession, logAudit } from "./auth-guard.js";
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>إنشاء / تعديل أمر شغل — نظام شركة لمسة</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./assets/css/main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="main-area">
+      <header id="topbar" class="topbar"></header>
+      <main class="content-container">
+        <div id="woMsg" class="alert-box" style="display:none;"></div>
 
-const ctx = await initSession({
-  allowedRoles: ["owner", "accounting", "sales", "production"],
-  pageTitle: "إنشاء / تعديل أمر شغل",
-});
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title" id="woFormTitle">إنشاء أمر شغل</h2>
+            <a href="./work-orders.html" class="btn btn-ghost btn-sm">رجوع إلى القائمة</a>
+          </div>
 
-const editId =
-  new URLSearchParams(window.location.search).get("id") ||
-  document.getElementById("editingWoId")?.value ||
-  "";
+          <form id="woForm">
+            <input type="hidden" id="editingWoId" />
 
-let pricingItems = [];
-let pendingImages = [];
+            <div class="form-grid">
+              <div class="form-group">
+                <label>المشروع *</label>
+                <select id="woProjectId" required></select>
+              </div>
 
-if (ctx) {
-  await Promise.all([loadProjects(), loadPricingItems()]);
-  bindEvents();
-  if (editId) await loadWorkOrder();
-  recalcTotal();
-}
+              <div class="form-group">
+                <label>رقم أمر الشغل / الماكت (يدوي) *</label>
+                <input id="woNumber" placeholder="مثال: 1 أو كود الماكت" required />
+              </div>
 
-function showMsg(text, isErr = false) {
-  const el = document.getElementById("woMsg");
-  if (!el) return;
-  el.textContent = text;
-  el.className = `alert-box ${isErr ? "alert-error" : "alert-ok"}`;
-  el.style.display = "block";
-}
+              <div class="form-group">
+                <label>كود أمر الشغل (تلقائي)</label>
+                <input id="woAutoCode" class="ltr-code" readonly disabled style="opacity:0.75;cursor:not-allowed;" />
+              </div>
 
-async function loadProjects() {
-  const select = document.getElementById("woProjectId");
-  if (!select) return;
+              <div class="form-group">
+                <label>المنتج / الخامة</label>
+                <select id="woPricingItemId"></select>
+              </div>
 
-  const { data, error } = await supabase
-    .from("projects")
-    .select("id, code, name, title, client_name")
-    .order("created_at", { ascending: false });
+              <div class="form-group">
+                <label>اسم البند / التوصيف *</label>
+                <input id="woItemName" required placeholder="اسم البند / التوصيف..." />
+              </div>
 
-  if (error) {
-    console.warn("loadProjects error:", error.message);
-    return;
-  }
+              <div class="form-group">
+                <label>طريقة الحساب</label>
+                <select id="woPricingType">
+                  <option value="piece">بالقطعة</option>
+                  <option value="meter">بالمتر</option>
+                  <option value="letters_50cm">حروف بارزة (كل 50 سم)</option>
+                </select>
+              </div>
 
-  select.innerHTML = `<option value="">اختر المشروع...</option>`;
-  for (const p of data || []) {
-    const label = [p.name || p.title || "مشروع", p.code ? `— ${p.code}` : "", p.client_name ? `(${p.client_name})` : ""]
-      .filter(Boolean)
-      .join(" ");
-    const opt = document.createElement("option");
-    opt.value = p.id;
-    opt.textContent = label;
-    select.appendChild(opt);
-  }
-}
+              <div class="form-group">
+                <label>العدد / الكمية *</label>
+                <input id="woQty" type="number" step="0.01" min="0.01" value="1" required />
+              </div>
 
-async function loadPricingItems() {
-  const select = document.getElementById("woPricingItemId");
-  if (!select) return;
+              <div class="form-group">
+                <label>الطول (سم)</label>
+                <input id="woLength" type="number" step="0.01" min="0" placeholder="الطول بالسم..." />
+              </div>
 
-  const tables = ["pricing_items", "pricing_catalog", "pricing", "catalog_items"];
-  let rows = [];
+              <div class="form-group">
+                <label>العرض (سم)</label>
+                <input id="woWidth" type="number" step="0.01" min="0" placeholder="العرض بالسم..." />
+              </div>
 
-  for (const tbl of tables) {
-    const { data, error } = await supabase.from(tbl).select("*").order("name", { ascending: true });
-    if (!error && Array.isArray(data)) {
-      rows = data;
-      break;
-    }
-  }
+              <div class="form-group price-only-field">
+                <label>سعر الوحدة / المتر</label>
+                <input id="woUnitPrice" type="number" step="0.01" min="0" value="0" />
+              </div>
 
-  pricingItems = rows;
-  select.innerHTML = `<option value="">اختر المنتج / الخامة (اختياري)...</option>`;
+              <div class="form-group price-only-field">
+                <label>الإجمالي</label>
+                <input id="woTotalPrice" type="number" step="0.01" readonly style="font-weight:800;color:var(--success);" />
+                <small id="woMeasuredHint" style="display:block;margin-top:4px;color:var(--muted);"></small>
+              </div>
 
-  for (const item of pricingItems) {
-    const title = item.name || item.title || item.item_name || "منتج بدون اسم";
-    const price = item.auto_price ?? item.default_price ?? item.meter_price ?? item.unit_price ?? "";
-    const opt = document.createElement("option");
-    opt.value = item.id;
-    opt.textContent = price !== "" && Number(price) > 0 ? `${title} (${Number(price).toFixed(2)})` : title;
-    select.appendChild(opt);
-  }
-}
+              <div class="form-group">
+                <label>تاريخ التسليم</label>
+                <input id="woDeliveryDate" type="date" />
+              </div>
+            </div>
 
-function applySelectedPricingItem() {
-  const id = document.getElementById("woPricingItemId")?.value || "";
-  if (!id) return;
+            <div class="form-group" style="margin-top:14px;">
+              <label>ملاحظات</label>
+              <textarea id="woDescription" rows="3" placeholder="ملاحظات وتفاصيل التنفيذ..."></textarea>
+            </div>
 
-  const item = pricingItems.find((x) => String(x.id) === String(id));
-  if (!item) return;
+            <div class="form-group" style="margin-top:14px;">
+              <label>إضافة اسكرين شوت (Ctrl+V أو اختيار ملف)</label>
+              <div id="pasteZone" class="paste-box" tabindex="0">
+                <div>اضغط هنا ثم الصق الصورة بـ <span class="ltr-code">Ctrl+V</span> أو اختر ملفات من جهازك:</div>
+                <input id="woFilesInput" type="file" accept="image/*" multiple style="margin-top:8px;max-width:320px;" />
+                <div id="thumbsPreview" class="thumbs-row"></div>
+              </div>
+            </div>
 
-  const nameInput = document.getElementById("woItemName");
-  if (nameInput && !nameInput.value.trim()) {
-    nameInput.value = item.name || item.title || "";
-  }
-
-  const typeSelect = document.getElementById("woPricingType");
-  const itemType = item.pricing_type || item.calculation_method || "piece";
-  if (typeSelect && ["piece", "meter", "letters_50cm"].includes(itemType)) {
-    typeSelect.value = itemType;
-  }
-
-  const priceInput = document.getElementById("woUnitPrice");
-  const price =
-    itemType === "meter"
-      ? (item.meter_price ?? item.auto_price ?? item.default_price ?? item.unit_price ?? 0)
-      : (item.auto_price ?? item.default_price ?? item.unit_price ?? item.meter_price ?? 0);
-
-  if (priceInput) {
-    priceInput.value = Number(price || 0);
-  }
-
-  recalcTotal();
-}
-
-function recalcTotal() {
-  const type = document.getElementById("woPricingType")?.value || "piece";
-  const qty = Number(document.getElementById("woQty")?.value || 1);
-  const lengthCm = Number(document.getElementById("woLength")?.value || 0);
-  const widthCm = Number(document.getElementById("woWidth")?.value || 0);
-  const unitPrice = Number(document.getElementById("woUnitPrice")?.value || 0);
-
-  let factor = qty;
-  let hint = "";
-
-  if (type === "meter") {
-    const areaM2 = lengthCm > 0 && widthCm > 0 ? (lengthCm / 100) * (widthCm / 100) : 1;
-    factor = qty * areaM2;
-    hint = lengthCm > 0 && widthCm > 0 ? `المساحة: ${areaM2.toFixed(2)} م²` : "";
-  } else if (type === "letters_50cm") {
-    const baseCm = Math.max(lengthCm, widthCm);
-    const units50 = baseCm > 0 ? baseCm / 50 : 1;
-    factor = qty * units50;
-    hint = baseCm > 0 ? `وحدات 50 سم: ${units50.toFixed(2)}` : "";
-  }
-
-  const total = factor * unitPrice;
-  const totalEl = document.getElementById("woTotalPrice");
-  if (totalEl) totalEl.value = Number.isFinite(total) ? total.toFixed(2) : "0.00";
-
-  const hintEl = document.getElementById("woMeasuredHint");
-  if (hintEl) hintEl.textContent = hint;
-}
-
-function renderThumbs() {
-  const box = document.getElementById("thumbsPreview");
-  if (!box) return;
-  box.innerHTML = "";
-  pendingImages.forEach((file, idx) => {
-    const wrap = document.createElement("div");
-    wrap.className = "thumb-item";
-    const img = document.createElement("img");
-    img.src = URL.createObjectURL(file);
-    img.alt = file.name || `image-${idx + 1}`;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.textContent = "×";
-    btn.onclick = () => {
-      pendingImages.splice(idx, 1);
-      renderThumbs();
-    };
-    wrap.append(img, btn);
-    box.appendChild(wrap);
-  });
-}
-
-function bindEvents() {
-  document.getElementById("woPricingItemId")?.addEventListener("change", applySelectedPricingItem);
-  ["woPricingType", "woQty", "woLength", "woWidth", "woUnitPrice"].forEach((id) => {
-    document.getElementById(id)?.addEventListener("input", recalcTotal);
-    document.getElementById(id)?.addEventListener("change", recalcTotal);
-  });
-
-  document.getElementById("woFilesInput")?.addEventListener("change", (e) => {
-    const files = Array.from(e.target.files || []);
-    pendingImages.push(...files);
-    renderThumbs();
-  });
-
-  document.getElementById("pasteZone")?.addEventListener("paste", (e) => {
-    const items = Array.from(e.clipboardData?.items || []);
-    const imgs = items
-      .filter((it) => it.type.startsWith("image/"))
-      .map((it) => it.getAsFile())
-      .filter(Boolean);
-    if (imgs.length) {
-      pendingImages.push(...imgs);
-      renderThumbs();
-    }
-  });
-
-  document.getElementById("woForm")?.addEventListener("submit", saveWorkOrder);
-}
-
-async function loadWorkOrder() {
-  const { data, error } = await supabase.from("work_orders").select("*").eq("id", editId).maybeSingle();
-  if (error || !data) {
-    showMsg(error?.message || "تعذر تحميل أمر الشغل.", true);
-    return;
-  }
-
-  const setVal = (id, v) => {
-    const el = document.getElementById(id);
-    if (el && v !== undefined && v !== null) el.value = v;
-  };
-
-  setVal("editingWoId", data.id);
-  setVal("woProjectId", data.project_id);
-  setVal("woNumber", data.order_number ?? data.wo_number ?? "");
-  setVal("woAutoCode", data.code ?? "");
-  setVal("woPricingItemId", data.pricing_item_id ?? "");
-  setVal("woItemName", data.item_name ?? data.title ?? "");
-  setVal("woPricingType", data.pricing_type ?? "piece");
-  setVal("woQty", data.qty ?? 1);
-  setVal("woLength", data.length_cm ?? "");
-  setVal("woWidth", data.width_cm ?? "");
-  setVal("woUnitPrice", data.unit_price ?? 0);
-  setVal("woDeliveryDate", data.delivery_date ? String(data.delivery_date).slice(0, 10) : "");
-  setVal("woDescription", data.notes ?? data.description ?? "");
-  recalcTotal();
-}
-
-async function saveWorkOrder(e) {
-  e.preventDefault();
-  const btn = document.getElementById("saveWoBtn");
-  if (btn) btn.disabled = true;
-
-  try {
-    const projectId = document.getElementById("woProjectId")?.value || "";
-    const orderNumber = document.getElementById("woNumber")?.value.trim() || "";
-    const pricingItemId = document.getElementById("woPricingItemId")?.value || null;
-    const itemName = document.getElementById("woItemName")?.value.trim() || "";
-    const pricingType = document.getElementById("woPricingType")?.value || "piece";
-    const qty = Number(document.getElementById("woQty")?.value || 1);
-    const lengthCm = Number(document.getElementById("woLength")?.value || 0) || null;
-    const widthCm = Number(document.getElementById("woWidth")?.value || 0) || null;
-    const unitPrice = Number(document.getElementById("woUnitPrice")?.value || 0);
-    const totalPrice = Number(document.getElementById("woTotalPrice")?.value || 0);
-    const deliveryDate = document.getElementById("woDeliveryDate")?.value || null;
-    const notes = document.getElementById("woDescription")?.value.trim() || null;
-
-    if (!projectId || !orderNumber || !itemName) {
-      throw new Error("برجاء استكمال الحقول المطلوبة (المشروع، رقم الأمر، اسم البند).");
-    }
-
-    const payload = {
-      project_id: projectId,
-      order_number: orderNumber,
-      pricing_item_id: pricingItemId,
-      item_name: itemName,
-      pricing_type: pricingType,
-      qty,
-      length_cm: lengthCm,
-      width_cm: widthCm,
-      unit_price: unitPrice,
-      total_price: totalPrice,
-      delivery_date: deliveryDate,
-      notes,
-      updated_at: new Date().toISOString(),
-    };
-
-    const res = editId
-      ? await supabase.from("work_orders").update(payload).eq("id", editId).select().single()
-      : await supabase.from("work_orders").insert(payload).select().single();
-
-    if (res.error) throw res.error;
-
-    try {
-      await logAudit(
-        ctx.profile,
-        editId ? "تعديل أمر شغل" : "إنشاء أمر شغل",
-        "work_orders",
-        res.data?.id || editId,
-        { order_number: orderNumber, item_name: itemName, total_price: totalPrice }
-      );
-    } catch {
-      // تجاهل خطأ سجل المراجعة إن لم يكن متاحاً
-    }
-
-    window.location.href = "./work-orders.html";
-  } catch (err) {
-    showMsg(err?.message || "حدث خطأ أثناء حفظ أمر الشغل.", true);
-    if (btn) btn.disabled = false;
-  }
-}
+            <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
+              <button id="saveWoBtn" type="submit" class="btn btn-primary">حفظ الأمر</button>
+              <a href="./work-orders.html" class="btn btn-ghost">إلغاء</a>
+            </div>
+          </form>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="./assets/js/work-order-form.js"></script>
+</body>
+</html>
