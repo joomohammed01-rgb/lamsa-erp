@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>تسجيل الدخول — نظام شركة لمسة</title>
-  <!-- عدّل المسار ده لو نقلت main.css لمجلد تاني، مثلاً ../assets/css/main.css -->
   <link rel="stylesheet" href="./assets/css/main.css" />
 </head>
 <body class="login-page">
@@ -31,8 +30,7 @@
   </div>
 
   <script type="module">
-    // عدّل المسار ده لو نقلت config.js لمكان مختلف عن ./assets/js/config.js
-    import { supabase } from "./assets/js/config.js";
+    import { supabase, normalizePhoneForAuth } from "./assets/js/config.js";
 
     const BASE_PATH = new URL("./", window.location.href);
 
@@ -42,10 +40,8 @@
 
     function normalizePhone(val = "") {
       const arabicMap = { "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9" };
-      return String(val)
-        .replace(/[٠-٩]/g, (d) => arabicMap[d])
-        .replace(/\s+/g, "")
-        .trim();
+      const englishVal = String(val || "").replace(/[٠-٩]/g, (d) => arabicMap[d]);
+      return normalizePhoneForAuth(englishVal);
     }
 
     function getTargetPage(role) {
@@ -64,8 +60,10 @@
     const form = document.getElementById("loginForm");
     const msgEl = document.getElementById("loginMsg");
     const btn = document.getElementById("loginBtn");
+    const phoneInput = document.getElementById("phoneInput");
+    const passwordInput = document.getElementById("passwordInput");
 
-    document.getElementById("phoneInput").addEventListener("input", (e) => {
+    phoneInput.addEventListener("input", (e) => {
       e.target.value = normalizePhone(e.target.value);
     });
 
@@ -74,9 +72,11 @@
       try {
         const localProf = JSON.parse(localProfRaw);
         if (localProf && localProf.id && localProf.is_active !== false) {
-          window.location.href = getTargetPage(localProf.role);
+          window.location.replace(getTargetPage(localProf.role));
         }
-      } catch (_) {}
+      } catch (_) {
+        localStorage.removeItem("lamsa_local_profile");
+      }
     }
 
     form.addEventListener("submit", async (e) => {
@@ -85,12 +85,16 @@
       btn.disabled = true;
       btn.textContent = "جاري الدخول...";
 
-      const phone = normalizePhone(document.getElementById("phoneInput").value);
-      const password = document.getElementById("passwordInput").value.trim();
+      const phone = normalizePhone(phoneInput.value);
+      const password = String(passwordInput.value || "").trim();
+
+      if (!phone || !password) {
+        return showLoginError("أدخل رقم التليفون وكلمة المرور.");
+      }
 
       const { data: profilesList, error: profErr } = await supabase
         .from("profiles")
-        .select("*")
+        .select("id, full_name, phone, role, password, is_active")
         .eq("phone", phone)
         .limit(5);
 
@@ -102,7 +106,9 @@
         return showLoginError("لم يتم العثور على حساب بهذا الرقم في قاعدة البيانات (تحقق من config.js أو RLS).");
       }
 
-      const matchedProfile = profilesList.find((p) => String(p.password || "").trim() === password);
+      const matchedProfile = profilesList.find(
+        (p) => normalizePhone(p.phone) === phone && String(p.password || "").trim() === password
+      );
 
       if (!matchedProfile) {
         return showLoginError("بيانات الدخول غير صحيحة، تأكد من رقم التليفون وكلمة المرور.");
@@ -113,7 +119,7 @@
       }
 
       localStorage.setItem("lamsa_local_profile", JSON.stringify(matchedProfile));
-      window.location.href = getTargetPage(matchedProfile.role);
+      window.location.replace(getTargetPage(matchedProfile.role));
     });
   </script>
 </body>
