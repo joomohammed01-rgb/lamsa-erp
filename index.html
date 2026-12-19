@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>تسجيل الدخول — نظام شركة لمسة</title>
-  <link rel="stylesheet" href="assets/css/main.css" />
+  <!-- عدّل المسار ده لو نقلت main.css لمجلد تاني، مثلاً ../assets/css/main.css -->
+  <link rel="stylesheet" href="./assets/css/main.css" />
 </head>
 <body class="login-page">
   <div class="login-card">
@@ -30,7 +31,14 @@
   </div>
 
   <script type="module">
+    // عدّل المسار ده لو نقلت config.js لمكان مختلف عن ./assets/js/config.js
     import { supabase } from "./assets/js/config.js";
+
+    const BASE_PATH = new URL("./", window.location.href);
+
+    function resolveAppPage(fileName) {
+      return new URL(fileName, BASE_PATH).href;
+    }
 
     function normalizePhone(val = "") {
       const arabicMap = { "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9" };
@@ -41,9 +49,9 @@
     }
 
     function getTargetPage(role) {
-      if (role === "owner") return "dashboard.html";
-      if (role === "warehouse") return "inventory.html";
-      return "work-orders.html";
+      if (role === "owner") return resolveAppPage("dashboard.html");
+      if (role === "warehouse") return resolveAppPage("inventory.html");
+      return resolveAppPage("work-orders.html");
     }
 
     function showLoginError(text) {
@@ -57,12 +65,10 @@
     const msgEl = document.getElementById("loginMsg");
     const btn = document.getElementById("loginBtn");
 
-    // تحويل تلقائي لأي أرقام عربية أثناء الكتابة
     document.getElementById("phoneInput").addEventListener("input", (e) => {
       e.target.value = normalizePhone(e.target.value);
     });
 
-    // لو فيه جلسة محلية محفوظة مسبقًا
     const localProfRaw = localStorage.getItem("lamsa_local_profile");
     if (localProfRaw) {
       try {
@@ -92,9 +98,11 @@
         return showLoginError("تعذر الاتصال بقاعدة البيانات: " + profErr.message);
       }
 
-      const matchedProfile = Array.isArray(profilesList)
-        ? profilesList.find((p) => String(p.password || "").trim() === password)
-        : null;
+      if (!Array.isArray(profilesList) || profilesList.length === 0) {
+        return showLoginError("لم يتم العثور على حساب بهذا الرقم في قاعدة البيانات (تحقق من config.js أو RLS).");
+      }
+
+      const matchedProfile = profilesList.find((p) => String(p.password || "").trim() === password);
 
       if (!matchedProfile) {
         return showLoginError("بيانات الدخول غير صحيحة، تأكد من رقم التليفون وكلمة المرور.");
