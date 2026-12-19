@@ -11,6 +11,15 @@ if (ctx) {
   await loadDashboard();
 }
 
+const OPTIONAL_TABLES = new Set([
+  "project_payments",
+  "suppliers",
+  "supplier_invoices",
+  "supplier_payments",
+  "payroll_weeks",
+  "payroll_entries",
+]);
+
 function escapeHtml(val) {
   return String(val ?? "")
     .replace(/&/g, "&amp;")
@@ -30,12 +39,27 @@ function setText(id, text) {
   if (el) el.textContent = text;
 }
 
-async function safeSelect(queryPromise) {
+function isMissingTableError(err) {
+  const msg = String(err?.message || "").toLowerCase();
+  const code = String(err?.code || "");
+  return (
+    code === "PGRST205" ||
+    code === "42P01" ||
+    msg.includes("schema cache") ||
+    msg.includes("does not exist")
+  );
+}
+
+async function safeSelect(queryPromise, tableName = "") {
   try {
     const res = await queryPromise;
+    const error = res?.error || null;
+    if (error && OPTIONAL_TABLES.has(tableName) && isMissingTableError(error)) {
+      return { data: [], error: null };
+    }
     return {
       data: Array.isArray(res?.data) ? res.data : [],
-      error: res?.error || null,
+      error,
     };
   } catch (err) {
     return { data: [], error: { message: err?.message || String(err) } };
@@ -48,16 +72,16 @@ async function loadDashboard() {
 
   try {
     const results = await Promise.all([
-      safeSelect(supabase.from("clients").select("id")),
-      safeSelect(supabase.from("projects").select("id, status")),
-      safeSelect(supabase.from("work_orders").select("id, project_id, total_price, status")),
-      safeSelect(supabase.from("treasury_transactions").select("direction, amount, description, created_at")),
-      safeSelect(supabase.from("project_payments").select("project_id, amount, payment_type, due_date, paid_at")),
-      safeSelect(supabase.from("suppliers").select("id, name")),
-      safeSelect(supabase.from("supplier_invoices").select("supplier_id, doc_type, total_amount, paid_now, due_date, invoice_number")),
-      safeSelect(supabase.from("supplier_payments").select("supplier_id, amount, payment_kind")),
-      safeSelect(supabase.from("payroll_weeks").select("id, week_label, is_closed")),
-      safeSelect(supabase.from("payroll_entries").select("payroll_week_id, net_payout")),
+      safeSelect(supabase.from("clients").select("id"), "clients"),
+      safeSelect(supabase.from("projects").select("id, status"), "projects"),
+      safeSelect(supabase.from("work_orders").select("id, project_id, total_price, status"), "work_orders"),
+      safeSelect(supabase.from("treasury_transactions").select("direction, amount, description, created_at"), "treasury_transactions"),
+      safeSelect(supabase.from("project_payments").select("project_id, amount, payment_type, due_date, paid_at"), "project_payments"),
+      safeSelect(supabase.from("suppliers").select("id, name"), "suppliers"),
+      safeSelect(supabase.from("supplier_invoices").select("supplier_id, doc_type, total_amount, paid_now, due_date, invoice_number"), "supplier_invoices"),
+      safeSelect(supabase.from("supplier_payments").select("supplier_id, amount, payment_kind"), "supplier_payments"),
+      safeSelect(supabase.from("payroll_weeks").select("id, week_label, is_closed"), "payroll_weeks"),
+      safeSelect(supabase.from("payroll_entries").select("payroll_week_id, net_payout"), "payroll_entries"),
     ]);
 
     const errors = results.map((r) => r.error).filter(Boolean);
