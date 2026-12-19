@@ -1,46 +1,47 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>الخزنة — نظام شركة لمسة</title>
-  <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="./assets/css/main.css" />
-</head>
-<body>
-  <div class="app-shell">
-    <aside id="sidebar" class="sidebar"></aside>
-    <div class="main-area">
-      <header id="topbar" class="topbar"></header>
-      <main class="content-container">
-        <div id="treasuryMsg" class="alert-box" style="display:none;"></div>
+// مثال لربط أزرار التعديل والحذف داخل دالة رسم صفوف الخزنة
+function renderTreasuryRow(tx) {
+  const isOut = tx.direction === "out" || tx.direction === "expense";
+  const amountText = `${isOut ? "-" : ""}${Number(tx.amount || 0).toLocaleString("ar-EG")} ج.م`;
+  const dateText = tx.created_at
+    ? new Date(tx.created_at).toLocaleDateString("ar-EG")
+    : "";
 
-        <div class="panel">
-          <div class="panel-header">
-            <h2 class="panel-title">الخزنة</h2>
-            <a href="./treasury-form.html" class="btn btn-primary">+ تسجيل حركة مالية</a>
-          </div>
+  return `
+    <tr data-id="${tx.id}">
+      <td>${dateText}</td>
+      <td><span class="badge ${isOut ? "badge-danger" : "badge-success"}">${tx.category || tx.direction || ""}</span></td>
+      <td>${tx.description || ""}</td>
+      <td class="${isOut ? "text-danger" : "text-success"}">${amountText}</td>
+      <td style="display:flex;gap:6px;flex-wrap:wrap;">
+        <a class="btn btn-ghost btn-sm" href="treasury-form.html?id=${encodeURIComponent(tx.id)}">تعديل</a>
+        <button type="button" class="btn btn-danger btn-sm del-tx-btn" data-id="${tx.id}">حذف</button>
+      </td>
+    </tr>
+  `;
+}
 
-          <div class="form-grid" style="margin-bottom:16px;">
-            <div class="panel" style="margin:0;background:var(--bg);">
-              <div style="color:var(--muted);font-size:0.9rem;">إجمالي الداخل</div>
-              <div id="totalInEl" style="font-size:1.35rem;font-weight:800;color:var(--success);margin-top:6px;">0.00</div>
-            </div>
-            <div class="panel" style="margin:0;background:var(--bg);">
-              <div style="color:var(--muted);font-size:0.9rem;">إجمالي الخارج</div>
-              <div id="totalOutEl" style="font-size:1.35rem;font-weight:800;color:var(--danger, #dc2626);margin-top:6px;">0.00</div>
-            </div>
-            <div class="panel" style="margin:0;background:var(--bg);">
-              <div style="color:var(--muted);font-size:0.9rem;">الرصيد الحالي</div>
-              <div id="currentBalanceEl" style="font-size:1.35rem;font-weight:800;margin-top:6px;">0.00</div>
-            </div>
-          </div>
+// تفويض حدث الحذف على tbody
+tbodyEl.addEventListener("click", async (e) => {
+  const btn = e.target.closest(".del-tx-btn");
+  if (!btn) return;
 
-          <div id="treasuryTableWrap"></div>
-        </div>
-      </main>
-    </div>
-  </div>
-  <script type="module" src="./assets/js/treasury.js"></script>
-</body>
-</html>
+  const id = btn.dataset.id;
+  if (!id) return;
+
+  const ok = confirm("هل أنت متأكد من حذف هذه الحركة المالية؟ سيتم تحديث رصيد الخزنة.");
+  if (!ok) return;
+
+  btn.disabled = true;
+  const { error } = await supabase
+    .from("treasury_transactions")
+    .delete()
+    .eq("id", id);
+
+  if (error) {
+    alert("تعذر حذف الحركة: " + error.message);
+    btn.disabled = false;
+    return;
+  }
+
+  await loadTreasury(); // إعادة حساب الإجماليات وتحديث الجدول
+});
