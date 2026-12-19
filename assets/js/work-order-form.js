@@ -17,7 +17,11 @@ let pendingImages = [];
 if (ctx) {
   await Promise.all([loadProjects(), loadPricingItems()]);
   bindEvents();
-  if (editId) await loadWorkOrder();
+  if (editId) {
+    await loadWorkOrder();
+  } else {
+    await initAutoCodePreview();
+  }
   recalcTotal();
 }
 
@@ -42,6 +46,32 @@ function normalizePricingType(val) {
 function isSchemaColumnError(err) {
   const msg = String(err?.message || "");
   return /column .* does not exist|schema cache|could not find the '.*' column/i.test(msg);
+}
+
+async function generateNextWoCode() {
+  const { data, error } = await supabase
+    .from("work_orders")
+    .select("code");
+
+  let maxNum = 0;
+  if (!error && Array.isArray(data)) {
+    for (const row of data) {
+      const m = String(row.code || "").trim().match(/^WO-(\d+)$/i);
+      if (m) {
+        const n = Number(m[1]);
+        if (Number.isFinite(n) && n > maxNum) maxNum = n;
+      }
+    }
+  }
+  return `WO-${String(maxNum + 1).padStart(4, "0")}`;
+}
+
+async function initAutoCodePreview() {
+  const autoCodeEl = document.getElementById("woAutoCode");
+  if (!autoCodeEl) return;
+  if (!autoCodeEl.value.trim()) {
+    autoCodeEl.value = await generateNextWoCode();
+  }
 }
 
 async function loadProjects() {
@@ -227,7 +257,7 @@ async function loadWorkOrder() {
 
   setVal("editingWoId", data.id);
   setVal("woProjectId", data.project_id);
-  setVal("woNumber", data.order_number ?? data.wo_number ?? "");
+  setVal("woNumber", data.wo_number ?? data.order_number ?? "");
   setVal("woAutoCode", data.code ?? "");
   setVal("woPricingItemId", data.pricing_item_id ?? "");
   setVal("woItemName", data.item_name ?? data.title ?? "");
@@ -264,10 +294,19 @@ async function saveWorkOrder(e) {
       throw new Error("برجاء استكمال الحقول المطلوبة (المشروع، رقم الأمر، اسم البند).");
     }
 
+    const existingCode = document.getElementById("woAutoCode")?.value.trim() || "";
+    const autoCode = editId
+      ? (existingCode || await generateNextWoCode())
+      : await generateNextWoCode();
+
+    const autoCodeEl = document.getElementById("woAutoCode");
+    if (autoCodeEl) autoCodeEl.value = autoCode;
+
     const basePayload = {
-      project_id: projectId,
-      order_number: orderNumber,
+      code: autoCode,
       wo_number: orderNumber,
+      order_number: orderNumber,
+      project_id: projectId,
       pricing_item_id: pricingItemId,
       item_name: itemName,
       pricing_type: pricingType,
@@ -317,8 +356,8 @@ async function saveWorkOrder(e) {
         ctx.profile,
         editId ? "تعديل أمر شغل" : "إنشاء أمر شغل",
         "work_orders",
-        data?.id || editId,
-        { order_number: orderNumber, item_name: itemName, total_price: totalPrice }
+        resDataId(data, editId),
+        { code: autoCode, order_number: orderNumber, item_name: itemName, total_price: totalPrice }
       );
     } catch {
       // تجاهل خطأ سجل المراجعة إن لم يكن متاحاً
@@ -329,4 +368,8 @@ async function saveWorkOrder(e) {
     showMsg(err?.message || "حدث خطأ أثناء حفظ أمر الشغل.", true);
     if (btn) btn.disabled = false;
   }
+}
+
+function resDataId(data, fallbackId) {
+  return data?.id || fallbackId;
 }
