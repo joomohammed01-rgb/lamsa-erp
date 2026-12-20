@@ -55,6 +55,21 @@ const PAGE_KEY_BY_HREF = {
   "users-audit.html": "users_audit",
 };
 
+const BASE_PATH = new URL("./", window.location.href);
+
+function resolvePage(fileName) {
+  return new URL(fileName, BASE_PATH).href;
+}
+
+function escapeHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function normalizeRole(role) {
   return String(role || "").trim().toLowerCase();
 }
@@ -159,7 +174,7 @@ export async function initSession({ allowedRoles = [], pageTitle = "" }) {
     try {
       if (session) await supabase.auth.signOut();
     } catch (_) {}
-    window.location.replace("index.html");
+    window.location.replace(resolvePage("index.html"));
     return null;
   }
 
@@ -173,7 +188,7 @@ export async function initSession({ allowedRoles = [], pageTitle = "" }) {
       : "work-orders.html";
 
     if (currentPage !== fallback) {
-      window.location.replace(fallback);
+      window.location.replace(resolvePage(fallback));
       return null;
     }
   }
@@ -192,7 +207,7 @@ function renderShell(profile, pageTitle) {
       .filter((item) => hasRoleAccess(profile, item.roles, item.href))
       .map((item) => {
         const active = item.href === currentPage ? "active" : "";
-        return `<li><a class="nav-link ${active}" href="${item.href}">${item.label}</a></li>`;
+        return `<li><a class="nav-link ${active}" href="${escapeHtml(item.href)}">${escapeHtml(item.label)}</a></li>`;
       })
       .join("");
 
@@ -212,9 +227,9 @@ function renderShell(profile, pageTitle) {
       </div>
       <ul class="nav-list">${linksHtml}</ul>
       <div class="sidebar-footer">
-        <div style="font-weight:700;font-size:0.9rem;">${profile.full_name || ""}</div>
+        <div style="font-weight:700;font-size:0.9rem;">${escapeHtml(profile.full_name || "")}</div>
         <div style="font-size:0.78rem;color:var(--muted);margin-bottom:10px;">
-          ${roleLabel}${deptText}
+          ${escapeHtml(roleLabel)}${escapeHtml(deptText)}
         </div>
         <button id="logoutBtn" class="btn btn-danger btn-sm" style="width:100%;">تسجيل الخروج</button>
       </div>
@@ -225,7 +240,7 @@ function renderShell(profile, pageTitle) {
       try {
         await supabase.auth.signOut();
       } catch (_) {}
-      window.location.replace("index.html");
+      window.location.replace(resolvePage("index.html"));
     });
 
     document.getElementById("closeSidebarBtn")?.addEventListener("click", () => {
@@ -237,10 +252,10 @@ function renderShell(profile, pageTitle) {
     topbarEl.innerHTML = `
       <div class="topbar-right">
         <button id="openSidebarBtn" class="mobile-menu-btn">☰</button>
-        <h1 style="margin:0;font-size:1.15rem;font-weight:800;">${pageTitle}</h1>
+        <h1 style="margin:0;font-size:1.15rem;font-weight:800;">${escapeHtml(pageTitle)}</h1>
       </div>
       <div style="display:flex;align-items:center;gap:10px;">
-        <span class="badge badge-info ltr-code">${profile.phone || ""}</span>
+        <span class="badge badge-info ltr-code">${escapeHtml(profile.phone || "")}</span>
       </div>
     `;
 
