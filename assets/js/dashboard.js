@@ -2,6 +2,8 @@ import { supabase } from "./config.js";
 import { initSession } from "./auth-guard.js";
 import { formatMoney, todayISO } from "./formatters.js";
 
+const ENABLE_OPTIONAL_TABLES = false;
+
 const OPTIONAL_TABLES = new Set([
   "project_payments",
   "suppliers",
@@ -38,6 +40,13 @@ async function safeSelect(queryPromise, tableName = "") {
   }
 }
 
+function optionalQuery(tableName, queryFactory) {
+  if (!ENABLE_OPTIONAL_TABLES) {
+    return Promise.resolve({ data: [], error: null });
+  }
+  return safeSelect(queryFactory(), tableName);
+}
+
 function escapeHtml(val) {
   return String(val ?? "")
     .replace(/&/g, "&amp;")
@@ -66,13 +75,28 @@ async function loadDashboard() {
       safeSelect(supabase.from("clients").select("id"), "clients"),
       safeSelect(supabase.from("projects").select("id, status"), "projects"),
       safeSelect(supabase.from("work_orders").select("id, project_id, total_price, status"), "work_orders"),
-      safeSelect(supabase.from("treasury_transactions").select("direction, amount, description, created_at"), "treasury_transactions"),
-      safeSelect(supabase.from("project_payments").select("project_id, amount, payment_type, due_date, paid_at"), "project_payments"),
-      safeSelect(supabase.from("suppliers").select("id, name"), "suppliers"),
-      safeSelect(supabase.from("supplier_invoices").select("supplier_id, doc_type, total_amount, paid_now, due_date, invoice_number"), "supplier_invoices"),
-      safeSelect(supabase.from("supplier_payments").select("supplier_id, amount, payment_kind"), "supplier_payments"),
-      safeSelect(supabase.from("payroll_weeks").select("id, week_label, is_closed"), "payroll_weeks"),
-      safeSelect(supabase.from("payroll_entries").select("payroll_week_id, net_payout"), "payroll_entries"),
+      safeSelect(
+        supabase.from("treasury_transactions").select("direction, amount, description, created_at"),
+        "treasury_transactions"
+      ),
+      optionalQuery("project_payments", () =>
+        supabase.from("project_payments").select("project_id, amount, payment_type, due_date, paid_at")
+      ),
+      optionalQuery("suppliers", () =>
+        supabase.from("suppliers").select("id, name")
+      ),
+      optionalQuery("supplier_invoices", () =>
+        supabase.from("supplier_invoices").select("supplier_id, doc_type, total_amount, paid_now, due_date, invoice_number")
+      ),
+      optionalQuery("supplier_payments", () =>
+        supabase.from("supplier_payments").select("supplier_id, amount, payment_kind")
+      ),
+      optionalQuery("payroll_weeks", () =>
+        supabase.from("payroll_weeks").select("id, week_label, is_closed")
+      ),
+      optionalQuery("payroll_entries", () =>
+        supabase.from("payroll_entries").select("payroll_week_id, net_payout")
+      ),
     ]);
 
     const errors = results.map((r) => r.error).filter(Boolean);
