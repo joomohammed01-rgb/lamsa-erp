@@ -55,6 +55,18 @@ const PAGE_KEY_BY_HREF = {
   "users-audit.html": "users_audit",
 };
 
+const PERMISSION_KEY_ALIASES = {
+  dashboard: ["dashboard", "dashboard.html", "home", "overview"],
+  clients: ["clients", "clients.html"],
+  tasks: ["tasks", "tasks.html"],
+  projects: ["projects", "projects.html"],
+  work_orders: ["work_orders", "work-orders", "work-orders.html"],
+  pricing: ["pricing", "pricing.html"],
+  inventory: ["inventory", "inventory.html", "warehouse"],
+  treasury: ["treasury", "treasury.html"],
+  users_audit: ["users_audit", "users", "users.html", "users-audit.html", "audit"],
+};
+
 const BASE_PATH = new URL("./", window.location.href);
 
 function resolvePage(fileName) {
@@ -85,11 +97,59 @@ function parseListField(val) {
   return [];
 }
 
+function extractEnabledPermissionKeys(permissions) {
+  if (!permissions) return [];
+
+  if (Array.isArray(permissions)) {
+    return permissions.map((x) => String(x || "").trim().toLowerCase()).filter(Boolean);
+  }
+
+  if (typeof permissions === "string") {
+    const trimmed = permissions.trim();
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      try {
+        return extractEnabledPermissionKeys(JSON.parse(trimmed));
+      } catch (_) {}
+    }
+    return trimmed
+      .split(",")
+      .map((x) => x.trim().toLowerCase())
+      .filter(Boolean);
+  }
+
+  if (typeof permissions === "object") {
+    const keys = [];
+    for (const [rawKey, val] of Object.entries(permissions)) {
+      const key = String(rawKey || "").trim().toLowerCase();
+      if (!key) continue;
+
+      if (val === true) {
+        keys.push(key);
+      } else if (val && typeof val === "object") {
+        const hasAnyFlag = Boolean(
+          val.view ||
+            val.read ||
+            val.edit ||
+            val.write ||
+            val.create ||
+            val.delete ||
+            val.manage ||
+            val.access
+        );
+        if (hasAnyFlag) keys.push(key);
+      }
+    }
+    return keys;
+  }
+
+  return [];
+}
+
 function isFullAccessProfile(profile) {
   const role = normalizeRole(profile?.role);
   if (["owner", "admin", "super_admin"].includes(role)) return true;
   if (profile?.full_access === true || profile?.all_permissions === true) return true;
-  const perms = parseListField(profile?.permissions);
+  const perms = extractEnabledPermissionKeys(profile?.permissions);
   return perms.includes("*") || perms.includes("all");
 }
 
@@ -106,11 +166,12 @@ function hasRoleAccess(profile, allowedRoles = [], pageHref = "") {
   const extraRoles = parseListField(profile.extra_roles);
   if (extraRoles.some((r) => normalizedAllowed.includes(r))) return true;
 
-  const perms = parseListField(profile.permissions);
+  const perms = extractEnabledPermissionKeys(profile.permissions);
   if (pageHref) {
     const cleanHref = pageHref.split("/").pop();
     const pageKey = PAGE_KEY_BY_HREF[cleanHref];
-    if (perms.includes(cleanHref) || (pageKey && perms.includes(pageKey))) {
+    const aliases = pageKey ? (PERMISSION_KEY_ALIASES[pageKey] || [pageKey]) : [cleanHref];
+    if (aliases.some((alias) => perms.includes(alias) || perms.includes(cleanHref))) {
       return true;
     }
   }
